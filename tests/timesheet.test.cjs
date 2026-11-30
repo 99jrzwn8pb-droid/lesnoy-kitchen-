@@ -250,3 +250,10 @@ test('tapping the selected monthly tool again leaves empty cells and saved payro
  h.click(h.cell('test-shift','2026-11-05'));assert.equal(h.shared.get(MONTHLY),before);
  h.click('[data-ts-brush="0.5"]');h.click('[data-ts-brush="0.5"]');assert.equal(h.w.document.querySelector('#ts-palette [aria-pressed="true"]'),null);assert.equal(h.shared.get(MONTHLY),before);
 });
+
+test('startup saves missing department and row position, survives reload and preserves weekly and payroll data',t=>{
+ const shared=storageFixture(),s=JSON.parse(shared.get(WEEKLY)),b=JSON.parse(shared.get(MONTHLY)),role=s.departments[0].name;
+ b.roster=[{id:'anchor',name:'Основной повар',role},{id:'other',name:'Другая строка',role:'Другой цех'},{id:'test-shift',name:'Тестовый повар',role:''}];b.days['test-shift']={'2026-11-30':{value:1,confirmed:true,note:''}};shared.set(MONTHLY,JSON.stringify(b));const weekly=shared.get(WEEKLY);
+ const h=harness(t,shared),fixed=h.read();assert.deepEqual(fixed.roster.map(p=>p.id),['anchor','test-shift','other']);assert.equal(fixed.roster[1].role,role);assert.deepEqual(fixed.days,b.days);assert.deepEqual(fixed.people,b.people);assert.equal(shared.get(WEEKLY),weekly);assert.equal(JSON.parse(shared.get(MONTHLY)).roster[1].role,role);
+ const reloaded=harness(t,shared);assert.deepEqual(reloaded.read().roster,fixed.roster);
+});

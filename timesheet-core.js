@@ -182,6 +182,20 @@
     if (result.length > 200) fail('В табеле больше 200 сотрудников.');
     return result;
   }
+  // Строку без должности помещаем в уже существующий цех из недельного графика.
+  function completeRosterDepartments(book, schedule) {
+    const out=validateBook(book),weekly=schedule?.employees||[],departments=schedule?.departments||[];
+    for(const person of [...out.roster]) {
+      if(person.role.trim())continue;
+      const byId=weekly.filter(p=>p.id===person.id),matches=byId.length?byId:weekly.filter(p=>normalizeName(p.name)===normalizeName(person.name));
+      if(matches.length!==1)continue;
+      const department=departments.find(d=>d.id===matches[0].department),role=department?.name;
+      if(!role||!out.roster.some(p=>p.id!==person.id&&normalizeName(p.role)===normalizeName(role)))continue;
+      const rest=out.roster.filter(p=>p.id!==person.id),anchor=rest.findLastIndex(p=>normalizeName(p.role)===normalizeName(role));
+      person.role=rest[anchor].role;rest.splice(anchor+1,0,person);out.roster=rest;
+    }
+    return out;
+  }
   // Исправляем только неоднозначность импорта: строка Excel с должностью
   // и добавленная из графика строка без должности/оплаты с одной опечаткой.
   // Все исходные данные нижней строки остаются в JSON-архиве объединения.
@@ -220,7 +234,7 @@
       out.roster=out.roster.filter(p=>p.id!==lower.id);
       out.aliases[lower.id]=upper.id;
     }
-    return validateBook(out);
+    return completeRosterDepartments(out, schedule);
   }
   function employeeMap(book, schedule) {
     const list = employees(book, schedule), byWeeklyId = Object.create(null), byName = Object.create(null);
@@ -407,5 +421,5 @@
     } catch (_) { /* Успешная запись основного табеля не отменяется ошибкой копии. */ }
     return next;
   }
-  return { STORAGE_KEY, BACKUP_KEY, createBook, validateBook, load, save, monthKey, checkMonth, dayCount, dateOf, addMonths, parseDate, normalizeName, employees, mergeImportedDuplicates, employeeMap, resolveEmployee, profile, totals, monthlyTotal, snapshotProfiles, importWeek, weekTransferEntries, cancelWeekTransfer };
+  return { STORAGE_KEY, BACKUP_KEY, createBook, validateBook, load, save, monthKey, checkMonth, dayCount, dateOf, addMonths, parseDate, normalizeName, employees, completeRosterDepartments, mergeImportedDuplicates, employeeMap, resolveEmployee, profile, totals, monthlyTotal, snapshotProfiles, importWeek, weekTransferEntries, cancelWeekTransfer };
 });

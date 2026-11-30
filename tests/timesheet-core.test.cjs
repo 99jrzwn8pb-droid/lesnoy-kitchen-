@@ -324,3 +324,14 @@ test('cancel recognizes legacy transfers and clears links even when staff were r
  assert.equal(T.cancelWeekTransfer(out,s,'2028-01-31').removed,7);
  assert.throws(()=>T.cancelWeekTransfer(out,s,'2028-02-01'),/понедельника/);
 });
+
+test('unassigned monthly row joins its existing weekly department without changing financial data',()=>{
+ const b=T.createBook('2026-11');b.roster=[{id:'a',name:'Первый',role:'Цех'},{id:'b',name:'Второй',role:'Цех'},{id:'c',name:'Другой',role:'Другое'},{id:'d',name:'Новый',role:''}];b.days.d={'2026-11-30':cell(.5)};b.people.d={type:'shift',rate:5000};
+ const s={employees:[{id:'d',name:'Новый',department:'kitchen'}],departments:[{id:'kitchen',name:'Цех'}]},before=JSON.stringify(b),fixed=T.mergeImportedDuplicates(b,s);
+ assert.deepEqual(fixed.roster.map(p=>p.id),['a','b','d','c']);assert.equal(fixed.roster[2].role,'Цех');assert.deepEqual(fixed.days,b.days);assert.deepEqual(fixed.people,b.people);assert.equal(T.monthlyTotal(fixed,fixed.roster,'2026-11'),T.monthlyTotal(b,b.roster,'2026-11'));assert.equal(JSON.stringify(b),before);assert.deepEqual(T.mergeImportedDuplicates(fixed,s),fixed);
+});
+
+test('department completion preserves explicit roles and ignores ambiguous employee names',()=>{
+ const b=T.createBook('2026-11');b.roster=[{id:'a',name:'Первый',role:'Цех'},{id:'b',name:'Новый',role:''},{id:'c',name:'Третий',role:'Особая должность'}];
+ const s={employees:[{id:'w1',name:'Новый',department:'k'},{id:'w2',name:'Новый',department:'k'},{id:'c',name:'Третий',department:'k'}],departments:[{id:'k',name:'Цех'}]};assert.deepEqual(T.completeRosterDepartments(b,s),b);
+});
