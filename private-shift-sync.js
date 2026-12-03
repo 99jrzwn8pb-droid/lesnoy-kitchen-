@@ -1,0 +1,135 @@
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else root.LesnoyShiftSnapshot = api;
+})(typeof globalThis === 'object' ? globalThis : this, function () {
+  'use strict';
+  const datePattern = /^\d{4}-\d{2}-\d{2}$/;
+  function csv(value) {
+    let v = String(value).replace(/[\r\n\x00-\x1f]/g, ' ');
+    if (/^\s*[=+@-]/.test(v)) v = "'" + v;
+    return '"' + v.replaceAll('"', '""') + '"';
+  }
+  function build(C, T, schedule, book, from, through) {
+    if (!datePattern.test(from) || !datePattern.test(through) || from > through) throw new Error('Проверь даты.');
+    schedule = C.validateState(schedule);
+    book = T.validateBook(book);
+    const rows = [];
+    const inRange = date => date >= from && date <= through;
+    const scheduleNames = new Map(schedule.employees.map(p => [p.id, p.name]));
+    const labels = new Map(schedule.shifts.map(s => [s.id, s.label]));
+    for (const [week, people] of Object.entries(schedule.weeks)) {
+      const dates = C.weekDates(week);
+      for (const [id, shifts] of Object.entries(people)) shifts.forEach((value,i) => {
+        if (value && inRange(dates[i])) rows.push(['График', scheduleNames.get(id), dates[i], labels.get(value), 'План']);
+      });
+    }
+    const names = new Map(T.employees(book, schedule).map(p => [p.id, p.name]));
+    for (const [id, days] of Object.entries(book.days)) {
+      for (const [date, cell] of Object.entries(days)) {
+        if (!inRange(date)) continue;
+        if (!names.has(id)) throw new Error('В табеле есть смена без строки сотрудника. Копия не обновлена.');
+        rows.push(['Табель', names.get(id), date, cell.value, cell.confirmed ? 'Факт' : 'Черновик']);
+      }
+    }
+    rows.sort((a,b) => a[2].localeCompare(b[2]) || a[0].localeCompare(b[0]) || a[1].localeCompare(b[1], 'ru'));
+    return {count: rows.length, csv: [['Раздел','Сотрудник','Дата','Смена','Статус'], ...rows].map(r=>r.map(csv).join(',')).join('\r\n')+'\r\n'};
+  }
+  return {build};
+});
+(function(root,factory){
+  const api=factory();
+  if (typeof module==='object' && module.exports) module.exports=api;
+  else if (root.document) api.mount(root);
+})(typeof globalThis==='object'?globalThis:this,function(){
+  'use strict';
+  // This is a fixed, separate private repository. Never send to a target
+  // supplied by the page, the browser's storage or a remote response.
+  const REPO='https://api.github.com/repos/99jrzwn8pb-droid/-lesnoy-kitchen';
+  const FILE=REPO+'/contents/shifts.csv';
+  const REPO_ID=1459104420;
+  const KEY='lesnoy:private-shift-connection:v1';
+  const TOKEN=/^github_pat_[A-Za-z0-9_]{20,300}$/;
+  function encode(s){
+    const bytes=new TextEncoder().encode(s);let raw='';
+    for(let i=0;i<bytes.length;i+=8192)raw+=String.fromCharCode(...bytes.subarray(i,i+8192));
+    return btoa(raw);
+  }
+  async function request(fetcher,url,token,init={}){
+    return fetcher(url,{...init,cache:'no-store',redirect:'error',credentials:'omit',
+      referrerPolicy:'no-referrer',signal:AbortSignal.timeout(12000),
+      headers:{Accept:'application/vnd.github+json',Authorization:'Bearer '+token,'X-GitHub-Api-Version':'2022-11-28',...(init.headers||{})}});
+  }
+  async function store(fetcher,token,csv) {
+    if(!TOKEN.test(token))throw Error('Нужен ключ GitHub с доступом только к закрытому хранилищу.');
+    const repo=await request(fetcher,REPO,token);
+    if(!repo.ok)throw Error('Нет доступа к закрытому хранилищу. Проверь ключ GitHub.');
+    const meta=await repo.json();
+    if(meta.id!==REPO_ID||meta.private!==true||meta.visibility!=='private'||meta.archived||meta.default_branch!=='main'){
+      throw Error('Закрытость хранилища не подтверждена. Смены не отправлены.');
+    }
+    const get=await request(fetcher,FILE+'?ref=main',token);
+    if(!get.ok && get.status!==404)throw Error('Не удалось проверить прошлую копию.');
+    const existing=get.ok ? await get.json() : null;
+    if(existing && (existing.path!=='shifts.csv'||existing.type!=='file'||existing.encoding!=='base64'||!existing.sha)){
+      throw Error('Неожиданный формат файла. Смены не отправлены.');
+    }
+    const content=encode(csv);
+    if(existing && existing.content.replace(/\s/g,'')===content)return;
+    const payload={message:'Update private shift snapshot',branch:'main',content};
+    if(existing)payload.sha=existing.sha;
+    const put=await request(fetcher,FILE,token,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    if(!put.ok)throw Error([401,403].includes(put.status)?'У ключа нет права записи. Проверь разрешение Contents: Read and write.':'Копия не обновилась. Повторю после следующей проверки.');
+    const read=await request(fetcher,FILE+'?ref=main',token);
+    if(!read.ok || ((await read.json()).content||'').replace(/\s/g,'')!==content)throw Error('Не удалось подтвердить запись закрытой копии.');
+  }
+  function mount(win){
+    const doc=win.document,C=win.LesnoyCore,T=win.LesnoyTimesheetCore,P=win.LesnoyShiftSnapshot;
+    if(!C||!T||!P||!doc.getElementById('data-menu'))return;
+    let storage;try{storage=win.localStorage;storage.getItem(KEY);}catch(_){return;}
+    const button=doc.createElement('button');button.type='button';button.className='button subtle';button.textContent='Синхронизация смен';
+    doc.getElementById('data-menu').insertAdjacentElement('afterend',button);
+    const dialog=doc.createElement('dialog');
+    dialog.innerHTML='<form class="form-grid"><h2>Закрытая синхронизация смен</h2><p>Копия графика и табеля за прошлый, текущий и следующий месяц. Сохраняются только имена, даты, смены и статус. Телефоны, ставки, выплаты и заметки остаются на устройстве. GitHub сохраняет историю версий копии.</p><label>Ключ GitHub для закрытого хранилища<input name="key" type="password" maxlength="400" autocomplete="off"></label><p>Включай только на iPhone, где ведёшь рабочий график. Ключ останется в этом браузере. Никому его не пересылай.</p><p role="status" aria-live="polite"></p><div class="form-actions"><button type="submit">Подключить</button> <button type="button" data-sync-stop>Отключить</button> <button type="button" data-sync-close>Закрыть</button></div></form>';
+    doc.body.append(dialog);
+    const form=dialog.querySelector('form'),status=form.querySelector('[role=status]'),input=form.elements.key,submit=form.querySelector('[type=submit]');
+    let running=false,last='',observed='',badKey=false,lastIssue='';
+    function show(message){lastIssue=message;status.textContent=message;button.title=message;}
+    function getToken(){try{return storage.getItem(KEY)||'';}catch(_){return '';}}
+    function loaded(){
+      const a=storage.getItem(C.STORAGE_KEY),b=storage.getItem(T.STORAGE_KEY);
+      if(!a||!b)throw Error('Здесь нет сохранённых данных графика или табеля. Открой сайт в том же браузере, где ведёшь смены.');
+      return [a,b];
+    }
+    async function sync(token,connect=false){
+      if(!token||running||(!connect&&badKey))return;
+      running=true;submit.disabled=true;
+      try{
+        const [a,b]=loaded();
+        const now=new Date(),month=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0');
+        const prev=T.addMonths(month,-1),next=T.addMonths(month,1);
+        const stamp=month+'\n'+a+'\n'+b;
+        if(!connect && stamp===observed)return;
+        const {count,csv}=P.build(C,T,JSON.parse(a),JSON.parse(b),prev+'-01',T.dateOf(next,T.dayCount(next)));
+        if(!count)throw Error('Нет смен за выбранный период. Закрытая копия не перезаписана.');
+        if(connect||csv!==last)await store(win.fetch.bind(win),token,csv);
+        if(connect)storage.setItem(KEY,token);
+        observed=stamp;last=csv;badKey=false;show('Последняя синхронизация: '+new Date().toLocaleString('ru-RU'));
+      }catch(e){
+        const msg=e.name==='AbortError'||e.name==='TimeoutError'||e.name==='TypeError'?'Нет связи с GitHub. Локальные смены не затронуты.':e.message;
+        badKey=msg.startsWith('Нет доступа');
+        show(msg);
+      }finally{running=false;submit.disabled=false;}
+    }
+    form.onsubmit=e=>{e.preventDefault();const token=input.value.trim();input.value='';show('Проверяю закрытое хранилище…');sync(token,true);};
+    form.querySelector('[data-sync-stop]').onclick=()=>{if(running)return;storage.removeItem(KEY);last='';observed='';badKey=false;show('Синхронизация отключена. Ранее сохранённая копия остаётся в закрытом хранилище.');};
+    form.querySelector('[data-sync-close]').onclick=()=>{input.value='';dialog.close();};
+    button.onclick=()=>{status.textContent=lastIssue||(getToken()?'Синхронизация подключена.':'Синхронизация выключена.');dialog.showModal();};
+    const run=()=>sync(getToken());
+    win.addEventListener('online',run);
+    doc.addEventListener('visibilitychange',run);
+    win.setInterval(run,5000);
+    run();
+  }
+  return {store,mount};
+});
