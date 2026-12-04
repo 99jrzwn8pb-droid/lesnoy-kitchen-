@@ -38,7 +38,7 @@ function commit(change,message,remember=true){
 function closeDialog(){exportSequence++;dialog.close();}
 function modal(title,html,setup){exportSequence++;if(exportURL){URL.revokeObjectURL(exportURL);exportURL=null;}$('ts-dialog-title').textContent=title;$('ts-dialog-body').innerHTML=html;lastFocus=document.activeElement;if(!dialog.open)dialog.showModal();if(setup)setup($('ts-dialog-body'));}
 function actions(label='Сохранить',extra=''){return '<div class="form-actions">'+extra+'<button type="button" class="button" data-ts-close>Отмена</button><button type="submit" class="button primary">'+label+'</button></div>';}
-function setMonth(value){try{T.checkMonth(value);}catch(error){toast(error.message);$('ts-month').value=month;return;}month=value;commit(next=>next.selectedMonth=value,null,false);}
+function setMonth(value){try{T.checkMonth(value);}catch(error){toast(error.message);$('ts-month').value=month;return;}month=value;commit(next=>next.selectedMonth=value,null,false);fillRecurringDraft(month);}
 function heading(day){const date=T.dateOf(month,day),d=new Date(date+'T12:00:00Z').getUTCDay();return{date,label:['Вс','Пн','Вт','Ср','Чт','Пт','Сб'][d]};}
 function render(){
  const list=people(),count=T.dayCount(month),g=io().layout(month);
@@ -58,7 +58,7 @@ function render(){
  $('ts-undo').disabled=!history.length||external;updateTransferControls();status();if(active)initView();view?.refresh();
 }
 function initView(){if(view||!window.LesnoyTimesheetViewport)return;view=window.LesnoyTimesheetViewport.create({viewport:$('ts-body'),surface:$('ts-surface'),content:$('ts-table'),frozenWidth:335,headerHeight:()=>$('ts-table').tHead.offsetHeight,onScale:s=>$('ts-zoom-level').textContent=s.percent+'%'});}
-function open(){if(!active){oldStatus={text:$('save-status').textContent,error:$('save-status').classList.contains('error')};weeklyPNG=$('export-png').onclick;}active=true;$('ts-panel').hidden=false;$('schedule-panel').hidden=true;document.documentElement.classList.add('monthly-active');$('ts-open').setAttribute('aria-pressed','true');$('ts-back').setAttribute('aria-pressed','false');$('export-png').onclick=pngDialog;try{render();}catch(error){warning=error.message;status();}requestAnimationFrame(()=>view?.refresh());}
+function open(){if(!active){oldStatus={text:$('save-status').textContent,error:$('save-status').classList.contains('error')};weeklyPNG=$('export-png').onclick;}active=true;$('ts-panel').hidden=false;$('schedule-panel').hidden=true;document.documentElement.classList.add('monthly-active');$('ts-open').setAttribute('aria-pressed','true');$('ts-back').setAttribute('aria-pressed','false');$('export-png').onclick=pngDialog;fillRecurringDraft(month);try{render();}catch(error){warning=error.message;status();}requestAnimationFrame(()=>view?.refresh());}
 function close(){if(!active)return;active=false;$('ts-panel').hidden=true;$('schedule-panel').hidden=false;document.documentElement.classList.remove('monthly-active');$('ts-open').setAttribute('aria-pressed','false');$('ts-back').setAttribute('aria-pressed','true');$('export-png').onclick=weeklyPNG;if(oldStatus){$('save-status').textContent=oldStatus.text;$('save-status').classList.toggle('error',oldStatus.error);}window.LesnoySchedule?.refresh();}
 function applyCell(id,date,value,confirmed,note){return commit(next=>{const row=next.days[id]||={};if(value===null)delete row[date];else row[date]={value,confirmed,note:note||''};});}
 function focusCell(id,date){const b=$('ts-table').querySelector('[data-ts-person="'+id+'"][data-date="'+date+'"]');if(b){b.focus({preventScroll:true});view?.reveal(b);}}
@@ -227,4 +227,76 @@ function openDraftPatch(){
 }
 window.addEventListener('hashchange',openDraftPatch);
 openDraftPatch();
+
+/* Private, device-local weekday templates; no names or rules in the public code. */
+const recurringDraftKey='lesnoy.timesheet.recurringDraft.v1';
+function parseRecurringDraft(value){
+ if(!value||!Array.isArray(value.r)||value.r.length<1||value.r.length>30||typeof value.from!=='string')throw Error('Неверные правила автозаполнения.');
+ T.checkMonth(value.from);
+ const names=new Set();
+ const rules=value.r.map(entry=>{
+  if(!Array.isArray(entry)||entry.length!==2)throw Error('Неверная строка правила.');
+  const [name,off]=entry;
+  if(typeof name!=='string'||!name.trim()||name.length>100||names.has(name)||!Array.isArray(off)||off.length<1||off.length>6||off.some(d=>!Number.isInteger(d)||d<0||d>6)||new Set(off).size!==off.length)throw Error('Неверные выходные или повтор сотрудника.');
+  names.add(name);return [name,off];
+ });
+ return {from:value.from,r:rules};
+}
+function loadRecurringDraft(){
+ const raw=storage?.getItem(recurringDraftKey);if(!raw)return null;
+ const parsed=JSON.parse(raw),rules=parseRecurringDraft(parsed);
+ if(!Array.isArray(parsed.done))throw Error('Не удалось прочитать отмеченные месяцы.');
+ return {...rules,done:parsed.done.filter(m=>typeof m==='string'&&/^\d{4}-\d{2}$/.test(m))};
+}
+function recurringDraftPlan(rule,m){
+ const all=people(), seen=new Set(), cells=[];
+ for(const [name,off] of rule.r){
+  const matches=all.filter(p=>p.name===name);
+  if(matches.length!==1||seen.has(matches[0].id))throw Error('Сотрудник не найден однозначно: '+name);
+  const id=matches[0].id;seen.add(id);
+  for(let day=1;day<=T.dayCount(m);day++){
+   const date=T.dateOf(m,day);
+   if(!off.includes(new Date(date+'T12:00:00Z').getUTCDay())&&!cell(id,date))cells.push({id,date});
+  }
+ }
+ return cells;
+}
+function fillRecurringDraft(m){
+ try{
+  if(dirty||external||loaded.error)return;
+  const cfg=loadRecurringDraft();if(!cfg||m<cfg.from||cfg.done.includes(m))return;
+  const cells=recurringDraftPlan(cfg,m);
+  if(cells.length&&!commit(next=>{
+   for(const {id,date} of cells)(next.days[id]||={})[date]={value:1,confirmed:false,note:''};
+  },'Автозаполнение: '+cells.length+' черновиков'))return;
+  if(dirty)return;
+  storage.setItem(recurringDraftKey,JSON.stringify({...cfg,done:[...cfg.done,m]}));
+ }catch(e){toast(e.message||'Автозаполнение не выполнено.');}
+}
+function openRecurringDraft(){
+ const prefix='#timesheet-recurring-v1=';if(!location.hash.startsWith(prefix))return;
+ const encoded=location.hash.slice(prefix.length);
+ window.history.replaceState(window.history.state,'',location.pathname+location.search);
+ try{
+  if(!/^[A-Za-z0-9_-]{1,16000}$/.test(encoded)||!storage||dirty||external||loaded.error)throw Error('Не удалось открыть правила автозаполнения.');
+  const bytes=Uint8Array.from(atob(encoded.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+  const cfg=parseRecurringDraft(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes)));
+  const before=loadRecurringDraft();if(before){toast('На этом устройстве правила уже включены.');return;}
+  const count=recurringDraftPlan(cfg,cfg.from).length;
+  const weekdays=['Вс','Пн','Вт','Ср','Чт','Пт','Сб'];
+  const list=cfg.r.map(([n,d])=>'<li>'+esc(n)+': '+esc(d.map(i=>weekdays[i]).join(', '))+'</li>').join('');
+  modal('Автозаполнение табеля','<p>С '+esc(monthName(cfg.from))+'. Первый месяц: '+count+' новых черновиков.</p><ul>'+list+'</ul><p class="dialog-note">Следующие месяцы заполнятся при открытии на этом устройстве. Имеющиеся ячейки не меняются.</p><div class="form-actions"><button class="button" data-ts-close>Отмена</button><button type="button" id="ts-enable-recurring" class="button primary">Включить автозаполнение</button></div>',body=>{
+   body.querySelector('#ts-enable-recurring').onclick=()=>{
+    try{
+     if(dirty||external||loadRecurringDraft())throw Error('Табель изменился. Откройте ссылку заново.');
+     recurringDraftPlan(cfg,cfg.from);
+     storage.setItem(recurringDraftKey,JSON.stringify({...cfg,done:[]}));
+     closeDialog();fillRecurringDraft(cfg.from);open();
+    }catch(e){closeDialog();toast(e.message);}
+   };
+  });
+ }catch(e){toast(e.message||'Не удалось открыть правила.');}
+}
+window.addEventListener('hashchange',openRecurringDraft);
+openRecurringDraft();
 })();
