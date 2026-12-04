@@ -171,4 +171,60 @@ window.addEventListener('storage',e=>{if(e.key===T.STORAGE_KEY||e.key===null){ex
 if(!loaded.error){const repaired=T.mergeImportedDuplicates(book,schedule());if(JSON.stringify(repaired)!==JSON.stringify(book)){book=repaired;persist();}}
 updateTransferControls();
 window.LesnoyTimesheet={getBook:()=>T.validateBook(book),getMonth:()=>month,open,close,importData,importFile};
+
+/* Scoped draft transfers do not replace the month or modify roster/payroll. */
+function resolveDraftPatch(payload){
+ if(!payload||!Array.isArray(payload.r)||payload.r.length<1||payload.r.length>75)throw Error('Неверный формат правок.');
+ const m=payload.m;T.checkMonth(m);
+ let n=null; const all=people(), found=new Set(), changes=[]; let total=0;
+ for(const entry of payload.r){
+  if(!Array.isArray(entry)||entry.length!==3)throw Error('Неверный формат строки.');
+  const [name, before, after]=entry;
+  if(typeof name!=='string'||typeof before!=='string'||typeof after!=='string'||!/^[01]{1,31}$/.test(before)||!/^[01]{1,31}$/.test(after)||before.length!==after.length||after.length>T.dayCount(m)||(n!==null&&after.length!==n))throw Error('Неверные даты или значения.');
+  n=after.length;
+  const matches=all.filter(p=>p.name===name);
+  if(matches.length!==1||found.has(matches[0].id))throw Error('Сотрудник не найден однозначно: '+name);
+  const id=matches[0].id;found.add(id);
+  for(let di=0;di<n;di++){
+   const date=T.dateOf(m,di+1),current=cell(id,date), prior=before[di]==='1'?1:null, wanted=after[di]==='1'?1:null;
+   total+=wanted||0;
+   const value=current?.value??null;
+   if(value===wanted)continue;
+   if(value!==prior||current?.confirmed||current?.note)throw Error('Табель изменился: '+name+', '+(di+1)+' число. Ничего не применено.');
+   changes.push({id,date,value:wanted});
+  }
+ }
+ return {m,n,changes,total};
+}
+function openDraftPatch(){
+ const prefix='#timesheet-draft-v1=';
+ if(!location.hash.startsWith(prefix))return;
+ const encoded=location.hash.slice(prefix.length);
+ window.history.replaceState(window.history.state,'',location.pathname+location.search);
+ try{
+  if(!/^[A-Za-z0-9_-]{1,16000}$/.test(encoded))throw Error('Неверная ссылка.');
+  const bytes=Uint8Array.from(atob(encoded.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+  const payload=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+  if(external||dirty||loaded.error)throw Error('Обновите вкладку с табелем перед применением.');
+  const initial=resolveDraftPatch(payload);
+  if(!initial.changes.length){toast('Эти смены уже стоят в табеле.');return;}
+  modal('Точечные правки табеля','<p>'+esc(monthName(initial.m))+', дни 1–'+initial.n+'. Изменений: '+initial.changes.length+'. Смен по источнику: '+initial.total+'.</p><p class="dialog-note">Новые смены сохранятся черновиками. Остальные даты, график и ставки не меняются.</p><div class="form-actions"><button class="button" data-ts-close>Отмена</button><button type="button" id="ts-apply-draft-link" class="button primary">Применить правки</button></div>',body=>{
+   body.querySelector('#ts-apply-draft-link').onclick=()=>{
+    try{
+     if(external||dirty)throw Error('Сначала обновите вкладку с табелем.');
+     const p=resolveDraftPatch(payload);
+     if(!p.changes.length){closeDialog();toast('Эти смены уже стоят в табеле.');return;}
+     const previous=month;month=p.m;
+     if(!commit(next=>{
+      next.selectedMonth=p.m;
+      for(const {id,date,value} of p.changes){const row=next.days[id]||={};if(value===null)delete row[date];else row[date]={value,confirmed:false,note:''};}
+     },'Табель: правки применены ('+p.changes.length+')')){month=previous;return;}
+     closeDialog();open();
+    }catch(error){closeDialog();toast(error.message);}
+   };
+  });
+ }catch(error){toast(error.message||'Не удалось открыть правки табеля.');}
+}
+window.addEventListener('hashchange',openDraftPatch);
+openDraftPatch();
 })();
