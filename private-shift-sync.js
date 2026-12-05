@@ -111,7 +111,10 @@
     if(!res.ok)throw Error('Не удалось записать состояние правок.');
   }
   function isCommand(c,d) {
-    if(c?.v!==1||!UUID.test(c.id)||c.device!==d||!Array.isArray(c.edits)||c.edits.length>500||typeof c.allowFacts!=='boolean')return false;
+    if(!c||!UUID.test(c.id)||c.device!==d)return false;
+    const monthly=c.v===1&&Array.isArray(c.edits)&&c.edits.length<=500&&typeof c.allowFacts==='boolean'&&!Object.hasOwn(c,'scheduleEdits');
+    const weekly=c.v===2&&Array.isArray(c.scheduleEdits)&&c.scheduleEdits.length<=75&&!Object.hasOwn(c,'edits')&&!Object.hasOwn(c,'allowFacts');
+    if(!monthly&&!weekly)return false;
     const now=Date.now(), expires=Date.parse(c.expires);
     return Number.isFinite(expires)&&now<expires&&expires-now<=86400000;
   }
@@ -130,11 +133,14 @@
     let last=null;
     try{last=JSON.parse(storage.getItem(LAST));}catch(_){}
     if(last?.id===command.id&&last?.device===d)return {last,sha:remote?.sha};
+    const weekly=command.v===2;
+    if(weekly&&typeof win.LesnoySchedule?.applyRemoteSchedule!=='function')return null;
     let result;
-    try{result=win.LesnoyTimesheet.applyRemoteShifts(command.edits,command.allowFacts);}
-    catch(e){result={state:'rejected',reason:['invalid','employee','duplicate','conflict','fact','note'].includes(e.message)?e.message:'save'};}
+    try{result=weekly?win.LesnoySchedule.applyRemoteSchedule(command.scheduleEdits):win.LesnoyTimesheet.applyRemoteShifts(command.edits,command.allowFacts);}
+    catch(e){result={state:'rejected',reason:['invalid','employee','duplicate','conflict','fact','note','capacity'].includes(e.message)?e.message:'save'};}
     if(result.state==='busy')return null;
     last={v:1,id:command.id,device:d,state:result.state,changed:result.changed??0,at:new Date().toISOString()};
+    if(weekly)last.section='schedule';
     if(result.reason)last.reason=result.reason;
     storage.setItem(LAST,JSON.stringify(last));
     return {last,sha:remote?.sha};
@@ -147,7 +153,7 @@
     const button=doc.createElement('button');button.type='button';button.id='private-shift-sync-control';button.hidden=true;
     doc.body.append(button);
     const dialog=doc.createElement('dialog');
-    dialog.innerHTML='<form class="form-grid"><h2>Закрытая синхронизация смен</h2><p>Копия графика и табеля за прошлый, текущий и следующий месяц. Сохраняются только имена, даты, смены и статус. Телефоны, ставки, выплаты и заметки остаются на устройстве. GitHub сохраняет историю версий копии.</p><label>Ключ GitHub для закрытого хранилища<input name="key" type="password" maxlength="400" autocomplete="off"></label><p>Включай только на iPhone, где ведёшь рабочий график. Ключ останется в этом браузере. Никому его не пересылай.</p><p role="status" aria-live="polite"></p><p><label><input type="checkbox" name="remote"> Разрешить правки табеля из чата на этом iPhone</label></p><p>Пока переключатель включён, этот браузер принимает точечные правки из закрытого хранилища. Ставки, выплаты и заметки не передаются. Правки подтягиваются, когда сайт открыт.</p><div class="form-actions"><button type="submit">Подключить</button> <button type="button" data-sync-stop>Отключить</button> <button type="button" data-sync-close>Закрыть</button></div></form>';
+    dialog.innerHTML='<form class="form-grid"><h2>Закрытая синхронизация смен</h2><p>Копия графика и табеля за прошлый, текущий и следующий месяц. Сохраняются только имена, даты, смены и статус. Телефоны, ставки, выплаты и заметки остаются на устройстве. GitHub сохраняет историю версий копии.</p><label>Ключ GitHub для закрытого хранилища<input name="key" type="password" maxlength="400" autocomplete="off"></label><p>Включай только на iPhone, где ведёшь рабочий график. Ключ останется в этом браузере. Никому его не пересылай.</p><p role="status" aria-live="polite"></p><p><label><input type="checkbox" name="remote"> Разрешить правки графика и табеля из чата на этом iPhone</label></p><p>Пока переключатель включён, этот браузер принимает точечные правки из закрытого хранилища. Ставки, выплаты и заметки не передаются. Правки подтягиваются, когда сайт открыт.</p><div class="form-actions"><button type="submit">Подключить</button> <button type="button" data-sync-stop>Отключить</button> <button type="button" data-sync-close>Закрыть</button></div></form>';
     doc.body.append(dialog);
     const form=dialog.querySelector('form'),status=form.querySelector('[role=status]'),input=form.elements.key,submit=form.querySelector('[type=submit]');
     const remoteToggle=form.elements.remote;let running=false,last='',observed='',badKey=false,lastIssue='',lastPoll=0;

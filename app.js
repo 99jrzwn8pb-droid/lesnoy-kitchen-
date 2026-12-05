@@ -278,6 +278,74 @@
     const end = match[3].padStart(2,'0') + ':' + (match[4] || '00');
     return /^([01]\d|2[0-3]):[0-5]\d$/.test(start) && /^([01]\d|2[0-3]):[0-5]\d$/.test(end) ? {start,end} : null;
   }
+  // A chat command edits only the confirmed addresses. Prepare the whole
+  // batch first and do not touch in-memory state/history if storage fails.
+  function applyRemoteSchedule(edits) {
+    const reject = reason => ({state:'rejected',reason});
+    if (!Array.isArray(edits) || edits.length > 75) return reject('invalid');
+    if (externalChange || dirty || loaded.error || presetsError) return reject('conflict');
+    if (dialog.open || $('ts-dialog')?.open) return {state:'busy'};
+    try {
+      const current = C.validateState(JSON.parse(storage.getItem(C.STORAGE_KEY)));
+      if (JSON.stringify(current) !== JSON.stringify(state)) return reject('conflict');
+    } catch (_) { return reject('save'); }
+    const addresses = new Set(), before = state, next = clone(state);
+    const validLabel = value => value === null || (typeof value === 'string' && value.length > 0 && value.length <= 24 && value === value.trim() && !/[\x00-\x1f]/.test(value));
+    let changed = 0;
+    for (const edit of edits) {
+      if (!Array.isArray(edit) || edit.length !== 4) return reject('invalid');
+      const [name,date,expected,wanted] = edit;
+      if (typeof name !== 'string' || name.length < 1 || name.length > 100 || !validLabel(expected) || !validLabel(wanted)) return reject('invalid');
+      let week, day;
+      try { week=C.monday(date); day=C.weekDates(week).indexOf(date); }
+      catch (_) { return reject('invalid'); }
+      const people = state.employees.filter(person => person.name === name);
+      if (day < 0 || people.length !== 1) return reject(day < 0 ? 'invalid' : 'employee');
+      const personId = people[0].id, address = personId + '/' + date;
+      if (addresses.has(address)) return reject('duplicate');
+      addresses.add(address);
+      const oldId = state.weeks[week]?.[personId]?.[day] || '';
+      const oldLabel = shiftById(oldId)?.label ?? null;
+      if (oldLabel !== expected) return reject('conflict');
+      let wantedId = '';
+      if (wanted !== null) {
+        const times = intervalFromLabel(wanted);
+        if (times && times.start === times.end) return reject('invalid');
+        const exact = next.shifts.filter(shift => shift.label === wanted);
+        if (exact.length > 1) return reject('invalid');
+        if (exact.length === 1) wantedId = exact[0].id;
+        else if (!times) return reject('invalid');
+        else {
+          const equivalent=next.shifts.find(shift=>{
+            const known=intervalFromLabel(shift.label);
+            return known && known.start===times.start && known.end===times.end;
+          });
+          if (equivalent) wantedId=equivalent.id;
+          else {
+            if (next.shifts.length >= 30) return reject('capacity');
+            wantedId=id('shift');
+            next.shifts.push({id:wantedId,label:times.start+'–'+times.end,color:'#e6eee6'});
+          }
+        }
+      }
+      if (wantedId === oldId) continue;
+      const peopleInWeek = next.weeks[week] ||= {};
+      (peopleInWeek[personId] ||= Array(7).fill(''))[day] = wantedId;
+      changed++;
+    }
+    if (!changed) return {state:'applied',changed:0};
+    try {
+      next.updatedAt = new Date().toISOString();
+      state = C.save(storage,next);
+    } catch (_) { return reject('save'); }
+    history.push({snapshot:before,order:nextHistoryOrder()});
+    if (history.length > 20) history.shift();
+    future.length = 0;
+    window.LesnoyTimesheet?.clearTransferRedo?.();
+    render();
+    if (!$('schedule-panel').hidden) toast('График: правки из чата сохранены');
+    return {state:'applied',changed};
+  }
   function cellEditor(personId,day,department = false) {
     const person = (department ? state.departments : state.employees).find((p) => p.id === personId);
     const current = row(personId,department)[day];
@@ -701,7 +769,7 @@
   installShortcutHelp('today','Открыть текущую неделю.');
   installShortcutHelp('copy-week','Скопировать смены открытой недели в буфер обмена.');
   installShortcutHelp('paste-week','Вставить скопированные смены в открытую неделю.');
-  window.LesnoySchedule = { nextHistoryOrder, updateHistoryControls, clearHistoryRedo:()=>{future.length=0;updateHistoryControls();}, getState: () => C.validateState(state), refresh: () => scheduleViewport?.refresh(), revealEmployee: button => scheduleViewport ? scheduleViewport.reveal(button) : button.scrollIntoView({block:'nearest',inline:'nearest'}) };
+  window.LesnoySchedule = { applyRemoteSchedule, nextHistoryOrder, updateHistoryControls, clearHistoryRedo:()=>{future.length=0;updateHistoryControls();}, getState: () => C.validateState(state), refresh: () => scheduleViewport?.refresh(), revealEmployee: button => scheduleViewport ? scheduleViewport.reveal(button) : button.scrollIntoView({block:'nearest',inline:'nearest'}) };
   render();
   initScheduleViewport();
   if (loaded.error) {

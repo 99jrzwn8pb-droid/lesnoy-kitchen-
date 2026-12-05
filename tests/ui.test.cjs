@@ -1279,3 +1279,78 @@ test('monthly secondary tools move into data menu and fact checkbox controls the
  h.click('#data-menu');assert.equal(h.q('#menu-fact').checked,true);h.q('#menu-fact').checked=false;h.q('#menu-fact').dispatchEvent(new h.w.Event('change',{bubbles:true}));assert.equal(h.q('#ts-brush-confirmed').checked,false);
  h.click('[data-month-action="ts-export"]');assert.equal(exports,1);assert.equal(h.q('#editor-dialog').open,false);assert.equal(h.shared.get(KEY),before);
 });
+
+test('chat modifies one dated graph cell, preserves adjacent shifts and supports undo/redo', t=>{
+  const h=harness(t),person=h.addEmployee(),other=h.addEmployee('Другой тестовый повар');
+  h.setDate('2026-12-05');h.click(h.cell(person,5));h.click(h.cell(person,4));h.click(h.cell(other,5));
+  const before=h.read(),week='2026-11-30',preset=before.weeks[week][person][5];
+  const old=before.shifts.find(s=>s.id===preset).label;
+  h.setDate('2026-12-07');
+  const apply=h.w.LesnoySchedule.applyRemoteSchedule;
+  const command=[['Тестовый повар','2026-12-05',old,'11:30–03:30']];
+  assert.equal(apply(command).changed,1);
+  const updated=h.read(),shift=updated.weeks[week][person][5];
+  assert.equal(updated.selectedWeek,'2026-12-07');
+  assert.equal(updated.shifts.find(x=>x.id===shift).label,'11:30–03:30');
+  assert.equal(updated.weeks[week][person][4],before.weeks[week][person][4]);
+  assert.deepEqual(updated.weeks[week][other],before.weeks[week][other]);
+  assert.deepEqual(updated.employees,before.employees);
+  assert.deepEqual(updated.departmentWeeks,before.departmentWeeks);
+  assert.equal(apply(command).reason,'conflict');
+  h.click('#week-undo-action');assert.deepEqual(h.read().weeks,before.weeks);
+  h.click('#week-redo-action');assert.deepEqual(h.read().weeks,updated.weeks);
+  assert.equal(apply([['Тестовый повар','2026-12-05','11:30–03:30',null]]).changed,1);
+  assert.equal(h.read().weeks[week][person][5],'');
+});
+
+test('graph chat batch validates conflicts and duplicates, never writes on failed save, and checks other tabs', t=>{
+  const h=harness(t),person=h.addEmployee();
+  const apply=h.w.LesnoySchedule.applyRemoteSchedule,name='Тестовый повар',date='2026-12-05';
+  const edit=[name,date,null,'11:30–03:30'],before=h.shared.get(KEY);
+  assert.equal(apply([]).changed,0);
+  assert.equal(apply([edit,[name,'2026-12-06','10–22',null]]).reason,'conflict');
+  assert.equal(apply([edit,edit]).reason,'duplicate');
+  assert.equal(apply([['Неизвестный',date,null,'11:30–03:30']]).reason,'employee');
+  assert.equal(apply([[name,'2026-02-31',null,'11:30–03:30']]).reason,'invalid');
+  assert.equal(apply([[name,date,null,'11:30–11:30']]).reason,'invalid');
+  h.click('#add-employee');assert.equal(apply([edit]).state,'busy');h.click('#close-dialog');
+  h.setFailWrites(true);assert.equal(apply([edit]).reason,'save');h.setFailWrites(false);
+  assert.equal(h.shared.get(KEY),before);
+  assert.ok(!h.w.LesnoySchedule.getState().weeks['2026-11-30']?.[person]?.[5]);
+  const newer=JSON.parse(before);newer.selectedWeek='2026-12-07';h.shared.set(KEY,JSON.stringify(newer));
+  assert.equal(apply([edit]).reason,'conflict');
+  assert.equal(h.read().selectedWeek,'2026-12-07');
+});
+
+test('private queue routes v2 only to graph, verifies the device and still supports monthly v1', async t=>{
+  const h=harness(t),name='Тестовый повар',person=h.addEmployee(name);
+  const {remoteStep,isCommand}=require(path.join(site,'private-shift-sync.js'));
+  const d='0917fdfc-708f-427c-9124-4139d2fa0db9';
+  const id='24d14e70-7daf-4860-8302-88e2347a4852';
+  const storage=h.w.localStorage;storage.setItem('lesnoy:remote-timesheet-device:v1',d);
+  let command={v:2,id,device:d,expires:new Date(Date.now()+60000).toISOString(),scheduleEdits:[[name,'2026-12-05',null,'11:30–03:30']]};
+  let meta={id:1459104420,private:true,visibility:'private',archived:false,default_branch:'main'};
+  const data=(path,value)=>({ok:true,status:200,json:async()=>({path,sha:'mock-sha',type:'file',encoding:'base64',content:Buffer.from(JSON.stringify(value)).toString('base64')})});
+  const fetcher=async url=>{
+    if(url.endsWith('/-lesnoy-kitchen'))return {ok:true,json:async()=>meta};
+    if(url.includes('timesheet-device.json'))return data('timesheet-device.json',{v:1,device:d});
+    if(url.includes('timesheet-inbox.json'))return data('timesheet-inbox.json',command);
+    if(url.includes('timesheet-outbox.json'))return {ok:false,status:404};
+    throw Error('unexpected URL');
+  };
+  let monthly=0;h.w.LesnoyTimesheet={applyRemoteShifts(){monthly++;return {state:'applied',changed:0};}};
+  const pilot={document:{visibilityState:'visible'},LesnoySchedule:h.w.LesnoySchedule,LesnoyTimesheet:h.w.LesnoyTimesheet};
+  const run=()=>remoteStep(pilot,storage,fetcher,'github_pat_'+'x'.repeat(30),d);
+  assert.equal(isCommand({...command,edits:[]},d),false);
+  assert.equal(isCommand({...command,v:1},d),false);
+  meta.private=false;await assert.rejects(run());meta.private=true;
+  const original=command;command={...original,device:id};assert.equal(await run(),null);
+  command=original;
+  const receipt=(await run()).last;
+  assert.equal(receipt.section,'schedule');assert.equal(receipt.state,'applied');assert.equal(receipt.changed,1);assert.equal(monthly,0);
+  const s=h.read();assert.equal(s.shifts.find(x=>x.id===s.weeks['2026-11-30'][person][5]).label,'11:30–03:30');
+  assert.equal((await run()).last.at,receipt.at,'duplicate command returns the cached receipt');
+  command={v:1,id:d,device:d,expires:original.expires,edits:[],allowFacts:false};
+  const legacy=(await run()).last;
+  assert.equal(legacy.state,'applied');assert.equal(legacy.changed,0);assert.equal(legacy.section,undefined);assert.equal(monthly,1);
+});
