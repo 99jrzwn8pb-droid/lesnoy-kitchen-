@@ -97,8 +97,8 @@ def edit_checks(page):
     submit(page, "#ts-pay-form")
     assert totals(page)["amount"] == 12345.67, "Manual payout is exact"
     page.locator("#ts-undo-action").click()
-    page.once("dialog", lambda dialog: dialog.accept())
     page.locator("#ts-confirm").click()
+    page.locator("#ts-confirm-apply").click()
     assert totals(page)["amount"] == 6000, "Month confirmation pays draft shifts"
     page.locator("#ts-undo-action").click()
     assert totals(page)["amount"] == 4000
@@ -292,8 +292,8 @@ def landscape_function_checks(page):
     assert totals(page)['amount']==value+2000
     menu_click(page,'#ts-undo-action')
     assert totals(page)['amount']==value
-    page.once('dialog',lambda d:d.accept())
     page.locator('#ts-confirm').click()
+    page.locator('#ts-confirm-apply').click()
     assert totals(page)['amount']==value+2000
     page.locator('#ts-undo-action').click()
     assert totals(page)['amount']==value

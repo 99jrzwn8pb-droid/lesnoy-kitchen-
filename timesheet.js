@@ -132,7 +132,37 @@ function cancelOpenWeekTransfer(){
   commit(next=>Object.assign(next,result.book),'Все переносы недели отменены · Удалено смен: '+result.removed);
  }catch(error){toast('Не удалось отменить перенос: '+error.message);}
 }
-function confirmMonth(){if(!confirm('Подтвердить все черновики за '+monthName(month)+'? Они войдут в расчёт выплаты.'))return;commit(next=>{for(const row of Object.values(next.days))for(const [date,x]of Object.entries(row))if(date.startsWith(month+'-'))x.confirmed=true;},'Смены месяца подтверждены');}
+const confirmationDay=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Moscow',year:'numeric',month:'2-digit',day:'2-digit'});
+function currentConfirmationDay(){
+ const p=Object.fromEntries(confirmationDay.formatToParts(new Date()).map(x=>[x.type,x.value]));
+ return p.year+'-'+p.month+'-'+p.day;
+}
+function confirmMonth(refreshNotice=false){
+ if(external){toast('Табель изменён в другой вкладке. Сначала загрузи её данные.');return;}
+ const selected=month,today=currentConfirmationDay(),roster=people(),ids=roster.map(x=>x.id);
+ const stamp=JSON.stringify(book),preview=T.validateBook(book),edits=[];
+ let future=0,units=0;
+ for(const [id,row] of Object.entries(preview.days)){
+  for(const [date,x] of Object.entries(row)){
+   if(x.confirmed||!date.startsWith(selected+'-'))continue;
+   edits.push([id,date]);units+=x.value;if(date>today)future++;
+   x.confirmed=true;
+  }
+ }
+ if(!edits.length){if(dialog.open)closeDialog();toast('В этом месяце нет черновиков для подтверждения.');return;}
+ const before=T.monthlyTotal(book,ids,selected),after=T.monthlyTotal(preview,ids,selected);
+ const delta=(Math.round(after*100)-Math.round(before*100))/100;
+ const change=delta===0?'Без изменений':(delta>0?'+':'−')+money(Math.abs(delta));
+ const futureNote=future?'<p class="warning" role="alert">Есть будущие даты: '+num(future)+' из '+num(edits.length)+'. Если продолжить, они тоже станут фактом.</p>':'';
+ const notice=refreshNotice===true?'<p class="dialog-note" role="status">Данные изменились. Проверь обновлённый расчёт.</p>':'';
+ modal('Подтвердить месяц','<p><strong>'+esc(monthName(selected))+'</strong></p>'+notice+'<dl class="key-guide"><dt>К подтверждению</dt><dd id="ts-confirm-count">Ячеек: '+num(edits.length)+' · смен: '+num(units)+'</dd><dt>Будущие даты</dt><dd id="ts-confirm-future">'+num(future)+'</dd><dt>ФОТ сейчас</dt><dd id="ts-confirm-before">'+money(before)+'</dd><dt>ФОТ после</dt><dd id="ts-confirm-after">'+money(after)+'</dd><dt>Разница</dt><dd id="ts-confirm-delta">'+change+'</dd></dl>'+futureNote+'<div class="form-actions"><button type="button" class="button" data-ts-close>Отмена</button><button type="button" class="button primary" id="ts-confirm-apply">'+(future?'Подтвердить все, включая будущие':'Подтвердить черновики')+'</button></div>',body=>{
+  body.querySelector('#ts-confirm-apply').onclick=()=>{
+   if(external){closeDialog();toast('Табель изменён в другой вкладке. Сначала загрузи её данные.');return;}
+   if(selected!==month||today!==currentConfirmationDay()||stamp!==JSON.stringify(book)||JSON.stringify(ids)!==JSON.stringify(people().map(x=>x.id))){confirmMonth(true);return;}
+   if(commit(next=>{for(const [id,date] of edits)next.days[id][date].confirmed=true;},'Смены месяца подтверждены'))closeDialog();
+  };
+ });
+}
 function download(name,data,type){const blob=data instanceof Blob?data:new Blob([data],{type}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
 function backupJSON(){download('Лесной-график-и-табель-'+month+'.json',JSON.stringify({type:'lesnoy-combined-backup',version:1,schedule:C.validateState(schedule()),timesheet:T.validateBook(book)},null,2),'application/json');}
 function exportCSV(){const list=people(),count=T.dayCount(month),rows=[['Сотрудник','Должность',...Array.from({length:count},(_,i)=>i+1),'Смены','Ставка / оклад','Выплаты']];for(const p of list)rows.push([p.name,p.role||'',...Array.from({length:count},(_,i)=>{const x=cell(p.id,T.dateOf(month,i+1));return x?.confirmed?x.value:'';}),T.totals(book,p.id,month).shifts,T.profile(book,p.id,month).rate,T.totals(book,p.id,month).amount]);rows.push(['ФОТ',...Array(count+3).fill(''),T.monthlyTotal(book,list,month)]);const quote=v=>'"'+String(typeof v==='string'&&/^[=+@\-\t\r]/.test(v)?"'"+v:v).replace(/"/g,'""')+'"';download('Лесной-табель-'+month+'.csv','\ufeff'+rows.map(r=>r.map(quote).join(';')).join('\r\n'),'text/csv;charset=utf-8');}

@@ -331,3 +331,47 @@ test('the toolbar has no zero brush; a saved zero still renders and can be edite
   assert.equal(h.read().days['test-shift']['2026-11-03'].value,0);
   assert.equal(Monthly.totals(h.read(),'test-shift','2026-11').amount,0);
 });
+
+test('month confirmation previews future dates and payroll without writing until approved', t=>{
+ const h=harness(t);
+ const NativeDate=h.w.Date;
+ h.w.Date=class extends NativeDate{constructor(...a){super(...(a.length?a:['2026-11-05T09:00:00Z']))}};
+ const q=h.q;
+ q('#ts-brush-confirmed').checked=false;
+ h.click('[data-ts-brush="0.5"]');h.click(h.cell('test-shift','2026-11-03'));
+ h.click('[data-ts-brush="1.5"]');h.click(h.cell('test-shift','2026-11-06'));
+ h.click('[data-ts-brush="1"]');h.click(h.cell('test-salary','2026-11-06'));
+ const before=h.read(),original=h.shared.get(MONTHLY);
+ h.click('#ts-confirm');
+ assert.equal(q('#ts-confirm-future').textContent,'2');
+ assert.match(q('#ts-confirm-count').textContent,/^Ячеек: 3/);
+ assert.equal(q('#ts-confirm-delta').textContent.replace(/\s/g,''),'+2400₽');
+ assert.match(q('#ts-confirm-apply').textContent,/включая будущие/);
+ assert.equal(h.shared.get(MONTHLY),original);
+ h.click('#ts-dialog [data-ts-close]');
+ assert.deepEqual(h.read(),before);
+ h.click('#ts-confirm');h.click('#ts-confirm-apply');
+ assert.equal(h.read().days['test-shift']['2026-11-06'].confirmed,true);
+ assert.equal(Monthly.totals(h.read(),'test-shift','2026-11').amount,2400);
+ assert.equal(Monthly.totals(h.read(),'test-salary','2026-11').amount,41000);
+ h.click('#ts-confirm');assert.equal(q('#ts-dialog').open,false);
+ h.click('#ts-undo-action');assert.deepEqual(h.read().days,before.days);
+});
+
+test('month confirmation blocks remote edits while open and recalculates a stale preview',t=>{
+ const h=harness(t);
+ h.q('#ts-brush-confirmed').checked=false;h.click(h.cell('test-shift','2026-11-03'));
+ h.click('#ts-confirm');
+ const r=h.w.LesnoyTimesheet.applyRemoteShifts(realm(h,[['Тестовый повар','2026-11-04',null,[1,false]]]),false);
+ assert.equal(r.state,'busy');
+ const incoming=h.read();
+ incoming.days['test-shift']['2026-11-04']={value:1,confirmed:false,note:''};
+ assert.equal(h.w.LesnoyTimesheet.importData(realm(h,incoming),{skipConfirm:true}),true);
+ h.click('#ts-confirm-apply');
+ assert.equal(h.q('#ts-dialog').open,true);
+ assert.match(h.q('#ts-dialog-body [role=status]').textContent,/Данные изменились/);
+ assert.match(h.q('#ts-confirm-count').textContent,/^Ячеек: 2/);
+ assert.equal(h.read().days['test-shift']['2026-11-03'].confirmed,false);
+ assert.equal(h.read().days['test-shift']['2026-11-04'].confirmed,false);
+ h.click('#ts-confirm-apply');assert.equal(h.read().days['test-shift']['2026-11-04'].confirmed,true);
+});
