@@ -7,7 +7,7 @@
   <meta name="description" content="ЛЕСНОЙ — простой локальный редактор графика кухни. Смены, недели и картинка для команды.">
   <title>ЛЕСНОЙ | График кухни</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=20261205-small-mark">
+  <link rel="stylesheet" href="style.css?v=20261205-mark-dot">
   <link rel="stylesheet" href="glass.css?v=6">
   <link rel="stylesheet" href="menu-layout.css?v=2">
   <link rel="stylesheet" href="compact-menu.css?v=2">
@@ -81,7 +81,7 @@
 
     <section id="ts-panel" class="schedule-card" hidden aria-label="Месячный табель">
       <div class="ts-controls">
-        <div class="ts-navigation"><div class="ts-month-picker"><button id="ts-prev" class="button square" aria-label="Предыдущий месяц">‹</button><label class="ts-month-label"><span id="ts-month-label"></span><input id="ts-month" type="month" min="1900-01" max="2199-12" lang="ru" aria-label="Месяц табеля"></label><button id="ts-next" class="button square" aria-label="Следующий месяц">›</button></div><div class="ts-month-tools"><button id="ts-green-mark" type="button" class="button small" aria-label="Зелёная отметка" aria-pressed="false" title="Зелёная отметка"><span aria-hidden="true">✓</span></button><button id="ts-addemployee" class="button subtle small">＋ Сотрудник</button><label class="ts-check"><input id="ts-freeze" type="checkbox" checked>Закрепить</label></div></div>
+        <div class="ts-navigation"><div class="ts-month-picker"><button id="ts-prev" class="button square" aria-label="Предыдущий месяц">‹</button><label class="ts-month-label"><span id="ts-month-label"></span><input id="ts-month" type="month" min="1900-01" max="2199-12" lang="ru" aria-label="Месяц табеля"></label><button id="ts-next" class="button square" aria-label="Следующий месяц">›</button></div><div class="ts-month-tools"><button id="ts-green-mark" type="button" class="button small" aria-label="Зелёная отметка" aria-pressed="false" title="Зелёная отметка"><span aria-hidden="true"></span></button><button id="ts-addemployee" class="button subtle small">＋ Сотрудник</button><label class="ts-check"><input id="ts-freeze" type="checkbox" checked>Закрепить</label></div></div>
         <div class="ts-actions"><button id="ts-import-week" class="button small" title="Перенести открытую неделю графика в табель">Из графика</button><button id="ts-cancel-week" class="button small" disabled>Отменить перенос</button><button id="ts-restore" hidden class="button small primary">Импорт Excel / JSON</button><button id="ts-export" hidden class="button small">Excel</button><button id="ts-png" hidden class="button small">PNG</button><button id="ts-backup" hidden class="button small" title="Полная копия графика и табеля">JSON</button></div>
       </div>
       <div class="ts-paint"><span>Смены:</span><div id="ts-palette" class="palette" role="group" aria-label="Количество смен для заполнения"></div><label class="ts-check" hidden><input id="ts-brush-confirmed" type="checkbox" checked>Факт</label><button id="ts-confirm" class="button small">Подтвердить месяц</button><button id="ts-undo" class="button subtle small" disabled>↶ Отменить</button></div>
