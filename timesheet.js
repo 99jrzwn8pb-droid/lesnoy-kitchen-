@@ -58,8 +58,11 @@ function render(){
  $('ts-undo').disabled=!history.length||external;updateTransferControls();status();if(active)initView();view?.refresh();
 }
 function initView(){if(view||!window.LesnoyTimesheetViewport)return;view=window.LesnoyTimesheetViewport.create({viewport:$('ts-body'),surface:$('ts-surface'),content:$('ts-table'),frozenWidth:335,headerHeight:()=>$('ts-table').tHead.offsetHeight,onScale:s=>$('ts-zoom-level').textContent=s.percent+'%'});}
-function open(){if(!active){oldStatus={text:$('save-status').textContent,error:$('save-status').classList.contains('error')};weeklyPNG=$('export-png').onclick;}active=true;$('ts-panel').hidden=false;$('schedule-panel').hidden=true;document.documentElement.classList.add('monthly-active');$('ts-open').setAttribute('aria-pressed','true');$('ts-back').setAttribute('aria-pressed','false');$('export-png').onclick=pngDialog;fillRecurringDraft(month);try{render();}catch(error){warning=error.message;status();}requestAnimationFrame(()=>view?.refresh());}
-function close(){if(!active)return;active=false;$('ts-panel').hidden=true;$('schedule-panel').hidden=false;document.documentElement.classList.remove('monthly-active');$('ts-open').setAttribute('aria-pressed','false');$('ts-back').setAttribute('aria-pressed','true');$('export-png').onclick=weeklyPNG;if(oldStatus){$('save-status').textContent=oldStatus.text;$('save-status').classList.toggle('error',oldStatus.error);}window.LesnoySchedule?.refresh();}
+const viewKey='lesnoy:visible-section:v1';
+function rememberView(section){try{window.sessionStorage.setItem(viewKey,section);}catch(_){/* Optional preference, never block switching. */}}
+function restoreView(){let section;try{section=window.sessionStorage.getItem(viewKey);}catch(_){}if(section==='timesheet')open();}
+function open(){rememberView('timesheet');if(!active){oldStatus={text:$('save-status').textContent,error:$('save-status').classList.contains('error')};weeklyPNG=$('export-png').onclick;}active=true;$('ts-panel').hidden=false;$('schedule-panel').hidden=true;document.documentElement.classList.add('monthly-active');$('ts-open').setAttribute('aria-pressed','true');$('ts-back').setAttribute('aria-pressed','false');$('export-png').onclick=pngDialog;fillRecurringDraft(month);try{render();}catch(error){warning=error.message;status();}requestAnimationFrame(()=>view?.refresh());}
+function close(){rememberView('schedule');if(!active)return;active=false;$('ts-panel').hidden=true;$('schedule-panel').hidden=false;document.documentElement.classList.remove('monthly-active');$('ts-open').setAttribute('aria-pressed','false');$('ts-back').setAttribute('aria-pressed','true');$('export-png').onclick=weeklyPNG;if(oldStatus){$('save-status').textContent=oldStatus.text;$('save-status').classList.toggle('error',oldStatus.error);}window.LesnoySchedule?.refresh();}
 function applyCell(id,date,value,confirmed,note){return commit(next=>{const row=next.days[id]||={};if(value===null)delete row[date];else row[date]={value,confirmed,note:note||'',...(row[date]?.marked?{marked:true}:{})};});}
 function focusCell(id,date){const b=$('ts-table').querySelector('[data-ts-person="'+id+'"][data-date="'+date+'"]');if(b){b.focus({preventScroll:true});view?.reveal(b);}}
 function toggleGreenMark(id,date){if(!cell(id,date)){toast('Сначала поставь смену в эту ячейку.');return;}commit(next=>{const x=next.days[id][date];if(x.marked)delete x.marked;else x.marked=true;});focusCell(id,date);}
@@ -339,4 +342,5 @@ function openRecurringDraft(){
 }
 window.addEventListener('hashchange',openRecurringDraft);
 openRecurringDraft();
+restoreView();
 })();
