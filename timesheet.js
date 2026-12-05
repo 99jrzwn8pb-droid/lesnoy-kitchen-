@@ -10,7 +10,7 @@ const money=x=>new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2}).format(x
 const monthName=m=>new Intl.DateTimeFormat('ru-RU',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(m+'-01T12:00:00Z'));
 let storage;try{storage=window.localStorage;}catch(_){storage=null;}
 const loaded=T.load(storage);
-let book=loaded.book,month=book.selectedMonth,active=false,dirty=false,external=false,history=[],brush='1',view;
+let book=loaded.book,month=book.selectedMonth,active=false,dirty=false,external=false,history=[],future=[],brush='1',view;
 let warning=loaded.error||'',exportURL,exportSequence=0,importSequence=0,lastFocus,weeklyPNG,oldStatus;
 const dialog=$('ts-dialog');
 const schedule=()=>window.LesnoySchedule?window.LesnoySchedule.getState():C.load(storage).state;
@@ -28,11 +28,12 @@ function status(){
  if(warning){box.append(document.createTextNode(warning+' '));const b=document.createElement('button');b.className='button small';b.textContent='Скачать JSON';b.onclick=backupJSON;box.append(b);if(external){const r=document.createElement('button');r.className='button small';r.textContent='Загрузить другую вкладку';r.onclick=()=>location.reload();box.append(r);}}
 }
 function persist(){try{if(external)throw Error('Табель изменён в другой вкладке. Загрузите свежие данные.');book=T.save(storage,book);dirty=false;warning='';status();return true;}catch(error){dirty=true;warning=error.message+' Изменения остаются на странице. Скачайте JSON перед закрытием.';status();return false;}}
+function rememberChange(before){history.push(before);if(history.length>20)history.shift();future.length=0;}
 function commit(change,message,remember=true){
  if(external){toast('Редактирование приостановлено: загрузите изменения из другой вкладки.');return false;}
  const before=T.validateBook(book),next=T.validateBook(book);
  try{change(next);book=T.validateBook(next);}catch(error){toast(error.message);return false;}
- if(remember){history.push(before);if(history.length>20)history.shift();}
+ if(remember&&JSON.stringify(before)!==JSON.stringify(book))rememberChange(before);
  const saved=persist();render();if(message)toast(message+(saved?'':' Не сохранено — скачайте JSON.'));return true;
 }
 function closeDialog(){exportSequence++;dialog.close();}
@@ -55,7 +56,7 @@ function render(){
  const empty=list.length?'':'<tr><td colspan="'+(count+5)+'" class="ts-empty"><strong>Загрузите свой табель Excel</strong><p>Сотрудники, должности, смены и ставки сохранятся только в этом браузере.</p><button class="button primary" data-ts-import>Импорт Excel / JSON</button> <button class="button" data-ts-add>Добавить сотрудника</button></td></tr>';
  $('ts-table').innerHTML='<colgroup>'+cols+'</colgroup>'+head+'<tbody>'+rows+empty+'</tbody><tfoot><tr class="ts-repeat"><th colspan="2"></th>'+dates+'<th colspan="3"></th></tr><tr><th colspan="2">ФОТ за '+esc(monthName(month))+'</th>'+weekdays+'<th colspan="2">Итого</th><th class="ts-grand-total">'+num(T.monthlyTotal(book,list,month))+'</th></tr></tfoot>';
  $('ts-green-mark').setAttribute('aria-pressed',String(brush==='green-mark'));$('ts-month').value=month;$('ts-month-label').textContent=monthName(month);$('ts-palette').innerHTML=['1','0.5','1.5','0','erase'].map(v=>'<button class="shift-chip" data-ts-brush="'+v+'" aria-pressed="'+(brush===v)+'">'+(v==='erase'?'⌫':v.replace('.',','))+'</button>').join('');
- $('ts-undo').disabled=!history.length||external;updateTransferControls();status();if(active)initView();view?.refresh();
+ $('ts-undo-action').disabled=!history.length||external;$('ts-redo-action').disabled=!future.length||external;updateTransferControls();status();if(active)initView();view?.refresh();
 }
 function initView(){if(view||!window.LesnoyTimesheetViewport)return;view=window.LesnoyTimesheetViewport.create({viewport:$('ts-body'),surface:$('ts-surface'),content:$('ts-table'),frozenWidth:335,headerHeight:()=>$('ts-table').tHead.offsetHeight,onScale:s=>$('ts-zoom-level').textContent=s.percent+'%'});}
 const viewKey='lesnoy:visible-section:v1';
@@ -86,7 +87,13 @@ function editPay(id){
  const person=people().find(p=>p.id===id);if(!person)return;const total=T.totals(book,id,month);
  modal('Выплата · '+person.name,'<form id="ts-pay-form" class="form-grid"><p class="dialog-note">Автоматический расчёт: '+money(total.automaticAmount)+'. Пустое поле возвращает автоматический расчёт.</p><label class="field">Ручная выплата за месяц<input name="amount" inputmode="decimal" value="'+esc(total.override===undefined?'':total.override)+'"></label>'+actions()+'</form>',body=>{const f=body.querySelector('form');f.onsubmit=e=>{e.preventDefault();const raw=f.elements.amount.value.trim(),amount=Number(raw.replace(',','.'));if(raw&&(!Number.isFinite(amount)||amount<0||amount>10000000))return formError(f,Error('Введите сумму от 0 до 10 000 000.'));if(commit(next=>{const row=next.overrides[id]||={};if(raw)row[month]=amount;else delete row[month];},'Выплата сохранена'))closeDialog();};});
 }
-function undo(){if(!history.length||external)return;book=history.pop();month=book.selectedMonth;persist();render();toast('Изменение табеля отменено');}
+function navigateHistory(from,to,message){
+ if(!from.length||external)return;
+ to.push(book);book=from.pop();month=book.selectedMonth;
+ const saved=persist();render();toast(message+(saved?'':' Не сохранено — скачайте JSON.'));
+}
+function undo(){navigateHistory(history,future,'Изменение табеля отменено');}
+function redo(){navigateHistory(future,history,'Изменение табеля возвращено');}
 function syncOpenWeek(){
  try{
   const current=schedule(),week=current.selectedWeek,result=T.importWeek(book,current,week);
@@ -133,7 +140,7 @@ function importData(parsed,options={}){
  const next=T.mergeImportedDuplicates(T.validateBook(combined?parsed.timesheet:parsed?.type==='lesnoy-timesheet-backup'?parsed.timesheet:parsed),nextSchedule||schedule());
  if(!options.skipConfirm&&!confirm(combined?'Заменить недельный график И табель полной резервной копией? Текущие данные будут заменены.':'Загрузить этот табель? Недельный график останется без изменений. Текущий табель будет заменён.'))return false;
  if(external)throw Error('Сначала загрузите изменения другой вкладки.');
- if(combined){restoreCombined(next,nextSchedule);book=next;dirty=false;month=book.selectedMonth;history=[];render();if(!options.noReload)location.reload();}
+ if(combined){restoreCombined(next,nextSchedule);book=next;dirty=false;month=book.selectedMonth;history=[];future=[];render();if(!options.noReload)location.reload();}
  else{if(!commit(target=>Object.assign(target,next),'Табель импортирован'))return false;month=book.selectedMonth;render();}return true;
 }
 async function importFile(file,forcedMonth){
@@ -157,7 +164,7 @@ $('ts-green-mark').onclick=()=>{brush=brush==='green-mark'?null:'green-mark';ren
 $('ts-palette').onclick=e=>{const b=e.target.closest('[data-ts-brush]');if(b){brush=brush===b.dataset.tsBrush?null:b.dataset.tsBrush;render();}};
 document.addEventListener('lesnoy:schedulechange',updateTransferControls);
 $('cancel-timesheet-transfer').onclick=cancelOpenWeekTransfer;$('ts-cancel-week').onclick=cancelOpenWeekTransfer;
-$('ts-undo').onclick=undo;$('ts-addemployee').onclick=()=>editPerson();$('ts-import-week').onclick=syncOpenWeek;$('sync-timesheet').onclick=syncOpenWeek;$('ts-confirm').onclick=confirmMonth;
+$('ts-undo-action').onclick=undo;$('ts-redo-action').onclick=redo;$('ts-addemployee').onclick=()=>editPerson();$('ts-import-week').onclick=syncOpenWeek;$('sync-timesheet').onclick=syncOpenWeek;$('ts-confirm').onclick=confirmMonth;
 $('ts-export').onclick=exportExcel;$('ts-png').onclick=pngDialog;$('ts-backup').onclick=backupJSON;$('ts-csv').onclick=exportCSV;$('ts-retry-save').onclick=persist;
 $('ts-restore').onclick=()=>$('ts-file').click();$('ts-file').onchange=e=>{const file=e.target.files[0];e.target.value='';importFile(file);};
 $('ts-zoom-in').onclick=()=>view?.zoomBy(1.2);$('ts-zoom-out').onclick=()=>view?.zoomBy(1/1.2);$('ts-zoom-fit').onclick=()=>view?.fit();$('ts-freeze').onchange=e=>view?.setFrozen(e.target.checked);
@@ -168,7 +175,12 @@ $('ts-body').addEventListener('click',e=>{
 $('ts-body').addEventListener('keydown',e=>{const b=e.target.closest('[data-ts-person][data-date]');if(!b)return;const list=people(),row=list.findIndex(p=>p.id===b.dataset.tsPerson),day=Number(b.dataset.date.slice(8)),arrows={ArrowLeft:[row,day-1],ArrowRight:[row,day+1],ArrowUp:[row-1,day],ArrowDown:[row+1,day]};if(arrows[e.key]){e.preventDefault();const[r,d]=arrows[e.key];if(list[r]&&d>=1&&d<=T.dayCount(month))focusCell(list[r].id,T.dateOf(month,d));}else if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();applyCell(b.dataset.tsPerson,b.dataset.date,null);focusCell(b.dataset.tsPerson,b.dataset.date);}else if(e.key==='F2'){e.preventDefault();editCell(b.dataset.tsPerson,b.dataset.date);}});
 $('ts-body').addEventListener('paste',paste);
 document.addEventListener('click',e=>{if(active&&!e.defaultPrevented&&!e.target.closest('button,a,input,select,textarea,label,summary,dialog,[role=button]')&&brush!==null){brush=null;render();}});
-document.addEventListener('keydown',e=>{if(active&&(e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'&&!e.shiftKey&&!dialog.open&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)){e.preventDefault();undo();}});
+document.addEventListener('keydown',e=>{
+ if(!active||e.defaultPrevented||!(e.metaKey||e.ctrlKey)||e.altKey||dialog.open||e.target.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"])'))return;
+ const key=e.key.toLowerCase();
+ if(key==='z'){e.preventDefault();e.shiftKey?redo():undo();}
+ else if(key==='y'&&!e.shiftKey){e.preventDefault();redo();}
+});
 $('ts-dialog-close').onclick=closeDialog;$('ts-dialog-body').onclick=e=>{if(e.target.closest('[data-ts-close]'))closeDialog();};
 dialog.addEventListener('close',()=>{exportSequence++;if(exportURL){URL.revokeObjectURL(exportURL);exportURL=null;}if(lastFocus?.isConnected)lastFocus.focus({preventScroll:true});});
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
@@ -207,7 +219,7 @@ function applyRemoteShifts(edits, allowFacts) {
  }
  if(changed){
   book=T.save(storage,next);
-  history.push(before);if(history.length>20)history.shift();
+  rememberChange(before);
   try{render();toast('Табель обновлён из чата: '+changed);}catch(_){/* Saved even if rendering failed. */}
  }
  return {state:'applied',changed};
