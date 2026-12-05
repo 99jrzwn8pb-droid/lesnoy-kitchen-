@@ -316,6 +316,13 @@ function fillRecurringDraft(m){
   storage.setItem(recurringDraftKey,JSON.stringify({...cfg,done:[...cfg.done,m]}));
  }catch(e){toast(e.message||'Автозаполнение не выполнено.');}
 }
+function mergeEarlierRecurring(before,cfg){
+ if(!before)return {...cfg,done:[]};
+ const normalized=r=>JSON.stringify(r.map(([n,d])=>[n,[...d].sort((a,b)=>a-b)]).sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0));
+ if(normalized(before.r)!==normalized(cfg.r))throw Error('На устройстве уже действуют другие правила. Они не изменены.');
+ if(cfg.from>=before.from)return null;
+ return {...cfg,done:before.done};
+}
 function openRecurringDraft(){
  const prefix='#timesheet-recurring-v1=';if(!location.hash.startsWith(prefix))return;
  const encoded=location.hash.slice(prefix.length);
@@ -324,16 +331,16 @@ function openRecurringDraft(){
   if(!/^[A-Za-z0-9_-]{1,16000}$/.test(encoded)||!storage||dirty||external||loaded.error)throw Error('Не удалось открыть правила автозаполнения.');
   const bytes=Uint8Array.from(atob(encoded.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
   const cfg=parseRecurringDraft(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes)));
-  const before=loadRecurringDraft();if(before){toast('На этом устройстве правила уже включены.');return;}
-  const count=recurringDraftPlan(cfg,cfg.from).length;
+  const before=loadRecurringDraft(), merged=mergeEarlierRecurring(before,cfg);if(!merged){toast('На этом устройстве правила уже действуют с '+monthName(before.from)+'.');return;}
+  const count=merged.done.includes(cfg.from)?0:recurringDraftPlan(cfg,cfg.from).length;
   const weekdays=['Вс','Пн','Вт','Ср','Чт','Пт','Сб'];
   const list=cfg.r.map(([n,d])=>'<li>'+esc(n)+': '+esc(d.map(i=>weekdays[i]).join(', '))+'</li>').join('');
-  modal('Автозаполнение табеля','<p>С '+esc(monthName(cfg.from))+'. Первый месяц: '+count+' новых черновиков.</p><ul>'+list+'</ul><p class="dialog-note">Следующие месяцы заполнятся при открытии на этом устройстве. Имеющиеся ячейки не меняются.</p><div class="form-actions"><button class="button" data-ts-close>Отмена</button><button type="button" id="ts-enable-recurring" class="button primary">Включить автозаполнение</button></div>',body=>{
+  modal('Автозаполнение табеля','<p>С '+esc(monthName(cfg.from))+'. Первый месяц: '+count+' новых черновиков.</p><ul>'+list+'</ul><p class="dialog-note">Следующие месяцы заполнятся при открытии на этом устройстве. Имеющиеся ячейки не меняются.</p><div class="form-actions"><button class="button" data-ts-close>Отмена</button><button type="button" id="ts-enable-recurring" class="button primary">'+(before?'Перенести старт':'Включить автозаполнение')+'</button></div>',body=>{
    body.querySelector('#ts-enable-recurring').onclick=()=>{
     try{
-     if(dirty||external||loadRecurringDraft())throw Error('Табель изменился. Откройте ссылку заново.');
+     const current=loadRecurringDraft();if(dirty||external||JSON.stringify(current)!==JSON.stringify(before))throw Error('Табель изменился. Откройте ссылку заново.');
      recurringDraftPlan(cfg,cfg.from);
-     storage.setItem(recurringDraftKey,JSON.stringify({...cfg,done:[]}));
+     storage.setItem(recurringDraftKey,JSON.stringify(merged));
      closeDialog();fillRecurringDraft(cfg.from);open();
     }catch(e){closeDialog();toast(e.message);}
    };
