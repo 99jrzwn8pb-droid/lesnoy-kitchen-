@@ -320,3 +320,14 @@ test('two fast taps open the mark palette while one tap toggles the brush and ho
   btn.dispatchEvent(new h.w.KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true,cancelable:true}));
   assert.equal(dialog.open,true,'Keyboard access retained');
 });
+
+test('the toolbar has no zero brush; a saved zero still renders and can be edited', t=>{
+  const h=harness(t);
+  const brushes=[...h.w.document.querySelectorAll('#ts-palette [data-ts-brush]')].map(button=>button.dataset.tsBrush);
+  assert.deepEqual(brushes,['1','0.5','1.5','erase']);
+  const cell=h.cell('test-shift','2026-11-03');h.click(cell);
+  h.click(cell);h.submit('#ts-cell-form',{value:'0',confirmed:true,note:'Тестовый ноль'});
+  assert.equal(h.q(cell).textContent,'0');
+  assert.equal(h.read().days['test-shift']['2026-11-03'].value,0);
+  assert.equal(Monthly.totals(h.read(),'test-shift','2026-11').amount,0);
+});
