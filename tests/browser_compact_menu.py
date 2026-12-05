@@ -34,9 +34,9 @@ def organized_rows(page, monthly, drawer=False):
       const close=drawer?r('#mobile-menu-toggle'):null, header=drawer?r('#mobile-menu .top-actions'):null;
       return {
         navigation,rowFits, dropdownInDrawer:!drawer||close.left>=header.right-1||close.bottom<=header.top+1,
-        paired: eq(left.right,right.left)&&eq(left.top,right.top)&&eq(left.width,right.width)&&left.width>=43&&left.height>=43,
+        paired: eq(left.right,right.left)&&eq(left.top,right.top)&&eq(left.width,right.width)&&left.width>=37&&left.height>=37&&left.height<=39,
         actionRow: eq(action.top,pair.top)&&(!narrow||brush.bottom<=action.top+1),
-        transferReachable:transfer.width>=82&&transfer.height>=43
+        transferReachable:transfer.width>=75&&transfer.height>=37&&transfer.height<=39
       };
     }""", {'monthly':monthly,'drawer':drawer})
     assert all(result.values()), result
@@ -67,6 +67,15 @@ def run(browser,url):
         page.locator('#ts-open' if monthly else '#ts-back').click()
         page.locator('#mobile-menu-toggle').click();geometry(page);organized_rows(page,monthly,True)
         assert page.locator('#ts-body' if monthly else '#table-scroll').bounding_box()['height']>380
+        drawer=page.locator('#mobile-menu')
+        margin=drawer.evaluate('''e => {
+          e.style.setProperty('--drawer-system-right','62px');
+          const transfer=e.querySelector(document.documentElement.classList.contains('monthly-active')?'#ts-import-week':'#sync-timesheet');
+          return e.getBoundingClientRect().right-transfer.getBoundingClientRect().right;
+        }''')
+        assert 29<=margin<=32, margin
+        geometry(page);organized_rows(page,monthly,True)
+        drawer.evaluate("e => e.style.removeProperty('--drawer-system-right')")
     assert not errors,errors;c.close();return {'browser':browser.browser_type.name,'compact_menu':'passed at 320/390/590/1440 and landscape','old_layout':'archived; table data unchanged'}
 if __name__=='__main__':
     parser=argparse.ArgumentParser();parser.add_argument('--url',default='http://127.0.0.1:8765');args=parser.parse_args()
