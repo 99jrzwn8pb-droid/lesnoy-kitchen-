@@ -59,7 +59,7 @@ function render(){
  }).join('');
  const empty=list.length?'':'<tr><td colspan="'+(count+5)+'" class="ts-empty"><strong>Загрузите свой табель Excel</strong><p>Сотрудники, должности, смены и ставки сохранятся только в этом браузере.</p><button class="button primary" data-ts-import>Импорт Excel / JSON</button> <button class="button" data-ts-add>Добавить сотрудника</button></td></tr>';
  $('ts-table').innerHTML='<colgroup>'+cols+'</colgroup>'+head+'<tbody>'+rows+empty+'</tbody><tfoot><tr class="ts-repeat"><th colspan="2"></th>'+dates+'<th colspan="3"></th></tr><tr><th colspan="2">ФОТ за '+esc(monthName(month))+'</th>'+weekdays+'<th colspan="2">Итого</th><th class="ts-grand-total">'+num(T.monthlyTotal(book,list,month))+'</th></tr></tfoot>';
- markButton.setAttribute('aria-pressed',String(brush==='green-mark'));markButton.style.setProperty('--ts-mark-color','#'+T.MARK_COLORS[markChoice]);markButton.setAttribute('aria-label','Цветная отметка: '+marks[markChoice]);markButton.title='Пометить смену. Удерживайте или нажмите ↓, чтобы выбрать цвет.';$('ts-month').value=month;$('ts-month-label').textContent=monthName(month);$('ts-palette').innerHTML=['1','0.5','1.5','0','erase'].map(v=>'<button class="shift-chip" data-ts-brush="'+v+'" aria-pressed="'+(brush===v)+'"'+(v==='erase'?' aria-label="Удалить смену" title="Удалить смену"':'')+'>'+(v==='erase'?'<span class="erase-icon" aria-hidden="true">⌫</span>':v.replace('.',','))+'</button>').join('');
+ markButton.setAttribute('aria-pressed',String(brush==='green-mark'));markButton.style.setProperty('--ts-mark-color','#'+T.MARK_COLORS[markChoice]);markButton.setAttribute('aria-label','Цветная отметка: '+marks[markChoice]);markButton.title='Пометить смену. Коснитесь дважды или нажмите ↓, чтобы выбрать цвет.';$('ts-month').value=month;$('ts-month-label').textContent=monthName(month);$('ts-palette').innerHTML=['1','0.5','1.5','0','erase'].map(v=>'<button class="shift-chip" data-ts-brush="'+v+'" aria-pressed="'+(brush===v)+'"'+(v==='erase'?' aria-label="Удалить смену" title="Удалить смену"':'')+'>'+(v==='erase'?'<span class="erase-icon" aria-hidden="true">⌫</span>':v.replace('.',','))+'</button>').join('');
  $('ts-undo-action').disabled=!history.length||external;$('ts-redo-action').disabled=!future.length||external;updateTransferControls();status();if(active)initView();view?.refresh();
 }
 function initView(){if(view||!window.LesnoyTimesheetViewport)return;view=window.LesnoyTimesheetViewport.create({viewport:$('ts-body'),surface:$('ts-surface'),content:$('ts-table'),frozenWidth:335,headerHeight:()=>$('ts-table').tHead.offsetHeight,onScale:s=>$('ts-zoom-level').textContent=s.percent+'%'});}
@@ -177,27 +177,24 @@ function paste(event){
 }
 $('ts-open').onclick=open;$('ts-back').onclick=close;
 $('ts-month').onchange=e=>setMonth(e.target.value);$('ts-prev').onclick=()=>{try{setMonth(T.addMonths(month,-1));}catch(e){toast(e.message);}};$('ts-next').onclick=()=>{try{setMonth(T.addMonths(month,1));}catch(e){toast(e.message);}};
-let markHold=null,markPointer=null,markSuppress=false;
-function stopMarkHold(){clearTimeout(markHold);markHold=null;markPointer=null;}
-markButton.addEventListener('pointerdown',e=>{
- if(e.button!==0||!e.isPrimary)return;
- stopMarkHold();markSuppress=false;
- markPointer={id:e.pointerId,x:e.clientX,y:e.clientY};
- markHold=setTimeout(()=>{if(markPointer){markSuppress=true;openMarkPalette();}},470);
-});
-markButton.addEventListener('pointermove',e=>{
- if(markPointer?.id===e.pointerId&&Math.hypot(e.clientX-markPointer.x,e.clientY-markPointer.y)>10)stopMarkHold();
-});
-for(const event of ['pointerup','pointercancel','pointerleave','lostpointercapture'])markButton.addEventListener(event,stopMarkHold);
-markButton.addEventListener('contextmenu',e=>{e.preventDefault();stopMarkHold();markSuppress=true;openMarkPalette();});
+const MARK_DOUBLE_TAP_MS=350;
+let markTap=null;
+document.addEventListener('pointerdown',e=>{if(!markButton.contains(e.target))markTap=null;},true);
+markButton.addEventListener('contextmenu',e=>{e.preventDefault();markTap=null;});
 markButton.addEventListener('keydown',e=>{
  if(e.key==='ArrowDown'||e.key==='ContextMenu'||(e.key==='F10'&&e.shiftKey)){
-  e.preventDefault();openMarkPalette();
+  e.preventDefault();markTap=null;openMarkPalette();
  }
 });
 markButton.onclick=e=>{
- if(markSuppress&&e.detail!==0){markSuppress=false;e.preventDefault();return;}
- markSuppress=false;brush=brush==='green-mark'?null:'green-mark';render();
+ const isTap=e.detail>0||e.pointerType==='touch'||e.pointerType==='pen';
+ const now=performance.now();
+ if(isTap&&markTap&&now-markTap.at<=MARK_DOUBLE_TAP_MS){
+  const before=markTap.brush;
+  markTap=null;brush=before;e.preventDefault();render();openMarkPalette();return;
+ }
+ markTap=isTap?{at:now,brush}:null;
+ brush=brush==='green-mark'?null:'green-mark';render();
 };
 $('ts-palette').onclick=e=>{const b=e.target.closest('[data-ts-brush]');if(b){brush=brush===b.dataset.tsBrush?null:b.dataset.tsBrush;render();}};
 document.addEventListener('lesnoy:schedulechange',updateTransferControls);

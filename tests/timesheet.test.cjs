@@ -291,3 +291,29 @@ test('search, date highlight and colored marking use the same rendered app witho
   h.click('#ts-undo-action');assert.equal(h.read().days['test-shift']['2026-11-03'].marked,undefined);
   h.click('#ts-redo-action');assert.equal(h.read().days['test-shift']['2026-11-03'].marked,'blue');
 });
+
+test('two fast taps open the mark palette while one tap toggles the brush and holding does not open it', t=>{
+  const h=harness(t),btn=h.q('#ts-green-mark');
+  const dialog=h.q('#ts-dialog');
+  let ms=1000;
+  Object.defineProperty(h.w.performance,'now',{value:()=>ms});
+  const tap=()=>btn.dispatchEvent(new h.w.MouseEvent('click',{bubbles:true,cancelable:true,detail:1}));
+  tap();
+  assert.equal(btn.getAttribute('aria-pressed'),'true');
+  assert.equal(dialog.open,false);
+  ms+=190;tap();
+  assert.equal(dialog.open,true);
+  assert.equal(btn.getAttribute('aria-pressed'),'false','Cancel restores the pre-gesture mode');
+  h.click('#ts-dialog-close');
+  ms+=510;tap();ms+=520;tap();
+  assert.equal(dialog.open,false,'Spaced taps do not open colors');
+  assert.equal(btn.getAttribute('aria-pressed'),'false');
+  btn.dispatchEvent(new h.w.MouseEvent('contextmenu',{bubbles:true,cancelable:true}));
+  assert.equal(dialog.open,false,'Holding does not open colors');
+  ms+=510;tap();
+  h.q('#ts-table').dispatchEvent(new h.w.MouseEvent('pointerdown',{bubbles:true,cancelable:true}));
+  ms+=180;tap();
+  assert.equal(dialog.open,false,'An intervening interaction cancels the gesture');
+  btn.dispatchEvent(new h.w.KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true,cancelable:true}));
+  assert.equal(dialog.open,true,'Keyboard access retained');
+});

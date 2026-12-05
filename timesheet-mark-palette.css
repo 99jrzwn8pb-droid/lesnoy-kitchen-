@@ -7,3 +7,5 @@
 .ts-color-palette .button{display:flex;align-items:center;justify-content:center;gap:7px;min-height:44px}
 .ts-color-palette .button span{flex:none;display:inline-block;width:14px;height:14px;border:1px solid #5a5a5a75;border-radius:50%;background:var(--ts-mark-color)}
 
+
+#ts-green-mark{touch-action:manipulation}
