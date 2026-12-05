@@ -79,6 +79,31 @@ def week_grid(page):
     }"""), 'Shift presets fill equal columns above the two secondary tools'
 
 
+def zoom_notice(page, monthly):
+    viewport = page.locator('#ts-body' if monthly else '#table-scroll')
+    strip = page.locator('#month-notice' if monthly else '#week-notice')
+    table = page.locator('#ts-table' if monthly else '#schedule')
+    prefix = 'ts-' if monthly else ''
+    page.locator('#'+prefix+'zoom-fit').click()
+    for _ in range(14):
+        page.locator('#'+prefix+'zoom-in').click()
+    # Both sections use the same live region. Keep it available for messages
+    # without reserving any canvas height while it is empty.
+    assert strip.bounding_box()['height'] == 0, 'Empty gray strip below the zoomed table'
+    initial = viewport.bounding_box()
+    viewport.evaluate("e => e.dispatchEvent(new WheelEvent('wheel', {deltaY: 100000, cancelable: true}))")
+    assert abs(table.bounding_box()['y'] + table.bounding_box()['height']
+               - initial['y'] - initial['height']) < 2, 'Bottom of table must remain reachable'
+    page.evaluate("LesnoyNotice.show('Сохранено', 1000)")
+    assert strip.locator('.toast').is_visible()
+    assert strip.bounding_box()['height'] >= 38
+    assert abs(viewport.bounding_box()['y'] + viewport.bounding_box()['height']
+               - strip.bounding_box()['y']) < 2, 'Notice must not cover the canvas'
+    page.wait_for_function("(id) => !document.getElementById(id).hasAttribute('data-message')",
+                           arg='month-notice' if monthly else 'week-notice')
+    assert strip.bounding_box()['height'] == 0
+    assert abs(viewport.bounding_box()['height'] - initial['height']) < 1
+
 def run(browser,url):
     c=browser.new_context(viewport={'width':390,'height':844},is_mobile=True,has_touch=True);page=c.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.goto(url,wait_until='networkidle')
     # Simulate updating a browser with a user-designed old menu.
@@ -95,6 +120,7 @@ def run(browser,url):
                     page.locator('#week-date').fill(date);page.locator('#week-date').dispatch_event('change');geometry(page)
             else:geometry(page)
             organized_rows(page,monthly)
+            if width == 390: zoom_notice(page,monthly)
             page.mouse.move(0,0)
             glass_controls(page,monthly)
             if not monthly: week_grid(page)
