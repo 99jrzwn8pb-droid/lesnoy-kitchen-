@@ -28,7 +28,7 @@
       mark(cell, !!match && match[3]+'-'+match[2]+'-'+match[1] === today);
     }
     // Frozen header copies are inside this viewport and can be rebuilt after us.
-    for (const cell of timesheet.querySelectorAll('thead .ts-labels > th.ts-dayhead')) {
+    for (const cell of timesheet.querySelectorAll('thead .ts-labels > th.ts-dayhead, tfoot .ts-repeat > th.ts-dayhead')) {
       const day = /^\d{1,2}$/.test(cell.textContent.trim()) ? Number(cell.textContent) : 0;
       mark(cell, day > 0 && month+'-'+pad(day) === today);
     }

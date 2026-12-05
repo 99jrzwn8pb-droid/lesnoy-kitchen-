@@ -1,6 +1,6 @@
 /* Keep the original day/weekend fills, including in the frozen header copy. */
 #schedule-head .sheet-dates-row > th.lesnoy-today-date,
-#ts-body .ts-table .ts-labels > th.lesnoy-today-date{
+#ts-body .ts-table :is(.ts-labels,.ts-repeat) > th.lesnoy-today-date{
   color:#215240;
   box-shadow:inset 0 -3px 0 #51816b;
 }

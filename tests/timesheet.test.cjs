@@ -276,6 +276,9 @@ test('search, date highlight and colored marking use the same rendered app witho
   await h.tick();
   const header=h.q('#ts-table thead th[aria-current="date"]');
   assert.equal(Number(header.textContent),now.getDate());
+  const footer=h.q('#ts-table tfoot .ts-repeat th[aria-current="date"]');
+  assert.equal(footer.textContent,header.textContent);
+  assert.equal(h.w.document.querySelectorAll('#ts-table tfoot .ts-repeat [aria-current="date"]').length,1);
   assert.equal(h.w.document.querySelectorAll('#ts-table tbody [aria-current="date"]').length,0);
   h.month('2026-11');
   h.q('#ts-brush-confirmed').checked=true;
