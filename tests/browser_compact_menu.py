@@ -42,6 +42,27 @@ def organized_rows(page, monthly, drawer=False):
     assert all(result.values()), result
 
 
+def glass_controls(page, monthly):
+    result = page.evaluate("""monthly => {
+      const css = s => getComputedStyle(document.querySelector(s));
+      const control = css(monthly?'#ts-prev':'#prev-week');
+      const action = css(monthly?'#ts-import-week':'#sync-timesheet');
+      const panel = css(monthly?'.ts-controls':'.week-toolbar');
+      const selected = css(monthly?'#ts-open':'#ts-back');
+      const secondary = css('#data-menu');
+      const history = css(monthly?'#ts-redo-action':'#week-redo-action');
+      return {
+        separate: control.backgroundImage!==panel.backgroundImage && control.backgroundImage===secondary.backgroundImage,
+        tinted: control.backgroundImage.includes('186, 203, 220') && control.backgroundImage.includes('radial-gradient'),
+        round: control.borderTopLeftRadius==='999px',
+        green: action.backgroundImage.includes('184, 206, 179'),
+        selected: selected.backgroundImage!==control.backgroundImage && selected.color==='rgb(255, 255, 255)',
+        history: history.borderLeftWidth==='0px' && +history.opacity<1
+      };
+    }""", monthly)
+    assert all(result.values()), result
+
+
 def run(browser,url):
     c=browser.new_context(viewport={'width':390,'height':844},is_mobile=True,has_touch=True);page=c.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.goto(url,wait_until='networkidle')
     # Simulate updating a browser with a user-designed old menu.
@@ -58,6 +79,8 @@ def run(browser,url):
                     page.locator('#week-date').fill(date);page.locator('#week-date').dispatch_event('change');geometry(page)
             else:geometry(page)
             organized_rows(page,monthly)
+            page.mouse.move(0,0)
+            glass_controls(page,monthly)
             if monthly:
                 for id in ['ts-png','ts-export','ts-backup','ts-restore','ts-csv','ts-brush-confirmed']:assert not page.locator('#'+id).is_visible()
                 page.locator('#data-menu').click();assert page.locator('[data-month-action=ts-export]').is_visible();assert page.locator('#menu-fact').is_checked();page.locator('#menu-fact').uncheck();assert not page.locator('#ts-brush-confirmed').is_checked();page.locator('#menu-fact').check();page.locator('#close-dialog').click()
@@ -66,6 +89,8 @@ def run(browser,url):
         if not page.locator('#mobile-menu').is_visible():page.locator('#mobile-menu-toggle').click()
         page.locator('#ts-open' if monthly else '#ts-back').click()
         page.locator('#mobile-menu-toggle').click();geometry(page);organized_rows(page,monthly,True)
+        page.mouse.move(0,0)
+        glass_controls(page,monthly)
         assert page.locator('#ts-body' if monthly else '#table-scroll').bounding_box()['height']>380
         drawer=page.locator('#mobile-menu')
         margin=drawer.evaluate('''e => {
