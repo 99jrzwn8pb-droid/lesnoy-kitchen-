@@ -149,3 +149,7 @@ html.sheet-app,html.sheet-app body{width:100%;height:100%;overflow:hidden;oversc
 .history-pair.menu-layout-item{max-width:none;min-width:0}
 .history-pair.menu-layout-item .button{height:100%;min-height:0}
 @media (pointer:coarse){.history-pair .button{min-height:44px}}
+
+/* Match the 1.5-shift chip; share the weekly erase glyph's sizing. */
+#ts-palette .shift-chip:is([data-ts-brush="1.5"],[data-ts-brush="erase"]){box-sizing:border-box;inline-size:44px;min-inline-size:44px;justify-content:center}
+#ts-palette .shift-chip:is([data-ts-brush="1.5"],[data-ts-brush="erase"]).menu-layout-item{min-inline-size:0}
