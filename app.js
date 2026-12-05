@@ -32,7 +32,7 @@
   const ordinaryShifts = () => visibleShifts().filter(s => !/^ревизия(?:\s|$|[:–-])/i.test(s.label.trim()));
   let brush = null;
   let editMode = false;
-  let history = [];
+  const history = [], future = [];
   let toastTimer;
   let dirty = false;
   let externalChange = false;
@@ -87,6 +87,10 @@
       return false;
     }
   }
+  function contentChanged(before,after) {
+    const {updatedAt: beforeTime,...previous} = before, {updatedAt: afterTime,...next} = after;
+    return JSON.stringify(previous) !== JSON.stringify(next);
+  }
   function commit(change, message, remember = true) {
     if (externalChange) { toast('График изменён в другой вкладке. Сначала загрузите её данные.'); return false; }
     const before = clone(state);
@@ -97,7 +101,9 @@
       next.updatedAt = new Date().toISOString();
       state = C.validateState(next);
     } catch (error) { toast(error.message); return false; }
-    if (remember) { history.push(before); if (history.length > 20) history.shift(); }
+    if (remember && contentChanged(before,state)) {
+      history.push(before); if (history.length > 20) history.shift(); future.length = 0;
+    }
     const saved = persist(); render();
     if (!saved) toast('Изменения применены, но не сохранены. Скачайте JSON.');
     else if (message) toast(message);
@@ -152,7 +158,8 @@
     if (brush !== null && brush !== '' && !choices.some((s) => s.id === brush)) brush = null;
     $('week-range').textContent = rangeLabel(); $('week-number').textContent = ' / ' + String(weekNumber(state.selectedWeek)).padStart(2,'0');
     $('week-date').value = state.selectedWeek;
-    $('undo').disabled = !history.length || externalChange;
+    $('week-undo-action').disabled = !history.length || externalChange;
+    $('week-redo-action').disabled = !future.length || externalChange;
     $('edit-mode').setAttribute('aria-pressed',String(editMode));
     $('mode-hint').textContent = editMode ? 'Нажмите ячейку и задайте время смены' : brush === null ? 'Выберите смену сверху. Нажатие на пустое место снимает выбор' : brush === '' ? 'Нажимайте смены, которые нужно удалить' : 'Нажмите заполненную ячейку, чтобы изменить или удалить смену';
     $('shift-palette').innerHTML = ordinaryShifts().map((s,i) => `<button class="shift-chip" data-brush="${esc(s.id)}" aria-pressed="${brush === s.id}" style="--shift-color:${s.color}" title="${esc(s.label)} · клавиша ${i+1}"><i></i>${esc(s.label)}</button>`).join('') + `<button class="shift-chip" data-brush="" aria-pressed="${brush === ''}" title="Удалять смены нажатием на ячейку"><span class="erase-icon" aria-hidden="true">⌫</span> Удалить смену</button><button id="revision-picker" class="shift-chip" aria-pressed="${/^ревизия/i.test(shiftById(brush)?.label || '')}" title="Выбрать утреннюю или ночную ревизию">Ревизия ▾</button>`;
@@ -322,11 +329,14 @@
       updateSummary();
     });
   }
-  function undo() {
-    if (!history.length || externalChange) return;
-    const previous = history.pop(); previous.selectedWeek = state.selectedWeek; previous.updatedAt = new Date().toISOString();
-    state = previous; const saved = persist(); render(); toast(saved ? 'Последнее изменение отменено' : 'Изменение отменено, но не сохранено. Скачайте JSON.');
+  function navigateHistory(from,to,message) {
+    if (!from.length || externalChange) return;
+    to.push(state);
+    state = {...from.pop(),selectedWeek:state.selectedWeek,updatedAt:new Date().toISOString()};
+    const saved = persist(); render(); toast(message + (saved ? '' : '. Не сохранено — скачайте JSON.'));
   }
+  function undo(){ navigateHistory(history,future,'Последнее изменение отменено'); }
+  function redo(){ navigateHistory(future,history,'Изменение графика возвращено'); }
   function download(blob,filename) {
     const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href=url; a.download=filename;
     document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url),60000);
@@ -620,8 +630,10 @@
     if (brush !== null || editMode) { brush=null;editMode=false;render(); }
   });
   document.addEventListener('keydown',(event) => {
-    if ($('schedule-panel')?.hidden) return;
-    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z' && !event.shiftKey && !dialog.open && !/INPUT|TEXTAREA|SELECT/.test(event.target.tagName)) { event.preventDefault(); undo(); }
+    if ($('schedule-panel')?.hidden || event.defaultPrevented || !(event.metaKey || event.ctrlKey) || event.altKey || dialog.open || event.target.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"])')) return;
+    const key = event.key.toLowerCase();
+    if (key === 'z') { event.preventDefault(); event.shiftKey ? redo() : undo(); }
+    else if (key === 'y' && !event.shiftKey) { event.preventDefault(); redo(); }
   });
   $('prev-week').onclick = () => moveWeek(-7);
   $('next-week').onclick = () => moveWeek(7);
@@ -629,7 +641,8 @@
   $('week-date').onchange = (event) => { if (event.target.value) setWeek(event.target.value); };
   $('copy-week').onclick = copyOpenWeek;
   $('paste-week').onclick = pasteOpenWeek;
-  $('undo').onclick = undo;
+  $('week-undo-action').onclick = undo;
+  $('week-redo-action').onclick = redo;
   $('add-employee').onclick = () => employeeEditor();
   $('manage-departments').onclick = departmentList;
   $('manage-shifts').onclick = shiftList;

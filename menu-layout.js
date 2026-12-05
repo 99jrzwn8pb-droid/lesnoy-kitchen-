@@ -58,7 +58,7 @@ function undoSaved(){
 function label(node){return node.getAttribute('aria-label')||node.getAttribute('title')||node.textContent.trim().replace(/\s+/g,' ').slice(0,80)||'Кнопка';}
 function candidates(root){
  const list=[];
- for(const e of root.querySelectorAll('button[id],a[id],output[id],#save-status,#team-count,#ts-status,#ts-undo,.brand,.week-label,.ts-month-label,.ts-check,#shift-palette [data-brush],#ts-palette [data-ts-brush]')){
+ for(const e of root.querySelectorAll('button[id],a[id],output[id],#save-status,#team-count,#ts-status,#ts-undo,#undo,.brand,.week-label,.ts-month-label,.ts-check,#shift-palette [data-brush],#ts-palette [data-ts-brush]')){
   if(e.id==='data-menu'||getComputedStyle(e).display==='none'||e.closest('dialog')||(e.closest('[hidden]')&&e.closest('[hidden]').id!=='mobile-menu')||list.some(x=>x.el.contains(e)))continue;
   let key=e.id?'id:'+e.id:e.hasAttribute('data-brush')?(e.dataset.brush?'week-shift:'+e.dataset.brush:'id:week-erase'):e.hasAttribute('data-ts-brush')?'month-shift:'+e.dataset.tsBrush:e.classList.contains('brand')?'id:brand':e.classList.contains('week-label')?'id:week-label':e.classList.contains('ts-month-label')?'id:month-label':e.querySelector('#ts-freeze')?'id:freeze-label':'id:fact-label';
   list.push({key,el:e});
