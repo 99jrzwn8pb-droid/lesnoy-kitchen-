@@ -144,8 +144,8 @@
     const doc=win.document,C=win.LesnoyCore,T=win.LesnoyTimesheetCore,P=win.LesnoyShiftSnapshot;
     if(!C||!T||!P||!doc.getElementById('data-menu'))return;
     let storage;try{storage=win.localStorage;storage.getItem(KEY);}catch(_){return;}
-    const button=doc.createElement('button');button.type='button';button.className='button subtle';button.textContent='Синхронизация смен';
-    doc.getElementById('data-menu').insertAdjacentElement('afterend',button);
+    const button=doc.createElement('button');button.type='button';button.id='private-shift-sync-control';button.hidden=true;
+    doc.body.append(button);
     const dialog=doc.createElement('dialog');
     dialog.innerHTML='<form class="form-grid"><h2>Закрытая синхронизация смен</h2><p>Копия графика и табеля за прошлый, текущий и следующий месяц. Сохраняются только имена, даты, смены и статус. Телефоны, ставки, выплаты и заметки остаются на устройстве. GitHub сохраняет историю версий копии.</p><label>Ключ GitHub для закрытого хранилища<input name="key" type="password" maxlength="400" autocomplete="off"></label><p>Включай только на iPhone, где ведёшь рабочий график. Ключ останется в этом браузере. Никому его не пересылай.</p><p role="status" aria-live="polite"></p><p><label><input type="checkbox" name="remote"> Разрешить правки табеля из чата на этом iPhone</label></p><p>Пока переключатель включён, этот браузер принимает точечные правки из закрытого хранилища. Ставки, выплаты и заметки не передаются. Правки подтягиваются, когда сайт открыт.</p><div class="form-actions"><button type="submit">Подключить</button> <button type="button" data-sync-stop>Отключить</button> <button type="button" data-sync-close>Закрыть</button></div></form>';
     doc.body.append(dialog);
