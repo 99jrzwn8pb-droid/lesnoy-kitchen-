@@ -18,7 +18,7 @@ html:not(.custom-menu-layout) #data-menu span,html:not(.custom-menu-layout) #exp
 html:not(.custom-menu-layout) #save-status{width:7px;flex:0 0 7px;color:transparent;overflow:hidden}
 html:not(.custom-menu-layout) .week-toolbar{display:flex;align-items:stretch;gap:8px;padding:6px 8px}
 html:not(.custom-menu-layout) .week-navigation{display:flex;flex:1;min-width:0;flex-direction:column;align-items:stretch;gap:6px}
-html:not(.custom-menu-layout) :is(.week-picker,.ts-month-picker){display:flex;align-items:center;gap:0;min-width:0;width:100%;max-width:420px;padding:2px;border:1px solid #aaa3;border-radius:999px;background:#fff;box-shadow:none}
+html:not(.custom-menu-layout) :is(.week-picker,.ts-month-picker){display:flex;align-items:center;gap:0;min-width:0;width:100%;max-width:420px;padding:2px;border:1px solid #aaa3;border-radius:999px;background:linear-gradient(155deg,#ffffffdf,#ffffff60);box-shadow:inset 0 1px 0 #fff,0 2px 8px #3331}
 html:not(.custom-menu-layout) :is(.week-label,.ts-month-label){flex:1;min-width:0;max-width:none;width:auto;min-height:34px;display:flex;align-items:center;justify-content:center;border:0;background:transparent;box-shadow:none;padding:0 4px;text-align:center}
 html:not(.custom-menu-layout) .week-label>.eyebrow{display:none}
 html:not(.custom-menu-layout) .date-control{width:100%;justify-content:center;gap:4px;min-height:34px}

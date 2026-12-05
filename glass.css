@@ -1,29 +1,29 @@
-/* Opaque, neutral UI surfaces; table fills remain independent. */
+/* Liquid Glass применяется только к меню и диалогам, не к таблицам. */
 :is(.topbar,.week-toolbar,.paint-toolbar,.table-hint,.table-bottom,.ts-controls,.ts-paint,.ts-view-controls,.ts-bottom,dialog,#mobile-menu){
-  background:#f7f7f7;
-
-
+  background:radial-gradient(ellipse at 10% 0,rgba(255,255,255,.8),transparent 62%),linear-gradient(135deg,rgba(255,255,255,.84),rgba(240,240,240,.52));
+  -webkit-backdrop-filter:blur(26px) saturate(180%);
+  backdrop-filter:blur(26px) saturate(180%);
   border-color:rgba(137,137,137,.22);
-  box-shadow:0 1px 3px #0000000a;
+  box-shadow:inset 0 1px 0 #fff,inset 1px 0 0 #ffffffa6,inset 0 -1px 0 #77777714,0 3px 12px #3333330a;
 }
 :is(.topbar,.week-toolbar,.paint-toolbar,.table-hint,.table-bottom,.ts-controls,.ts-paint,.ts-view-controls,.ts-bottom){border-radius:14px}
-.topbar .view-switch,#mobile-menu .view-switch{background:transparent;border:0;box-shadow:none}
+.topbar .view-switch,#mobile-menu .view-switch{background:transparent;border:0;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none}
 :is(.topbar,.view-switch,.week-toolbar,.paint-toolbar,.table-hint,.table-bottom,.ts-controls,.ts-paint,.ts-view-controls,.ts-bottom,dialog,#mobile-menu) :is(.button,.shift-chip){
   border-radius:999px;
   border-color:rgba(125,125,125,.14);
-  background:#fff;
+  background:linear-gradient(165deg,rgba(255,255,255,.72),rgba(255,255,255,.24));
   color:#383838;
-  box-shadow:0 1px 2px #0000000a;
+  box-shadow:inset 0 1px 0 #ffffffec,0 2px 5px #35353510;
   transition:background-color .16s ease,box-shadow .16s ease,border-color .16s ease;
 }
-:is(.topbar,.view-switch,.week-toolbar,.paint-toolbar,.table-hint,.table-bottom,.ts-controls,.ts-paint,.ts-view-controls,.ts-bottom,dialog,#mobile-menu) :is(.button,.shift-chip):hover{background:#f1f1f1;border-color:#91919155}
+:is(.topbar,.view-switch,.week-toolbar,.paint-toolbar,.table-hint,.table-bottom,.ts-controls,.ts-paint,.ts-view-controls,.ts-bottom,dialog,#mobile-menu) :is(.button,.shift-chip):hover{background:linear-gradient(165deg,#ffffffc9,#ffffff70);border-color:#91919155}
 /* Основные действия тоже светлые; тёмный эффект остаётся у выбора. */
 :is(.topbar,.view-switch,.week-toolbar,.paint-toolbar,.table-hint,.table-bottom,.ts-controls,.ts-paint,.ts-view-controls,.ts-bottom,dialog,#mobile-menu) .button.primary:not([aria-pressed="true"]){
-  color:#383838;background:#f3f3f3;border-color:#ffffffa6;box-shadow:inset 0 1px 0 #ffffffc9,0 3px 8px #32323212;
+  color:#383838;background:linear-gradient(155deg,rgba(255,255,255,.82),rgba(232,232,232,.38));border-color:#ffffffa6;box-shadow:inset 0 1px 0 #ffffffc9,0 3px 8px #32323212;
 }
 :is(.topbar,.view-switch,.week-toolbar,.paint-toolbar,.table-hint,.table-bottom,.ts-controls,.ts-paint,.ts-view-controls,.ts-bottom,dialog,#mobile-menu) :is(.button,.shift-chip)[aria-pressed="true"]{
   color:#ffffff;
-  background:#414141;
+  background:linear-gradient(155deg,rgba(102,102,102,.96),rgba(61,61,61,.97));
   border-color:rgba(70,70,70,.65);
   box-shadow:inset 0 1px 0 #ffffff4a,0 3px 8px #32323220;
   outline:none;
@@ -32,23 +32,31 @@
 :is(.topbar,.view-switch,.week-toolbar,.paint-toolbar,.table-hint,.table-bottom,.ts-controls,.ts-paint,.ts-view-controls,.ts-bottom,dialog,#mobile-menu) :is(.button,.shift-chip):focus-visible{outline:2px solid #636363;outline-offset:2px}
 :is(.topbar,.view-switch,.week-toolbar,.paint-toolbar,.table-hint,.table-bottom,.ts-controls,.ts-paint,.ts-view-controls,.ts-bottom,dialog,#mobile-menu) .button.danger{color:#a32925}
 :is(.paint-toolbar,.ts-paint,dialog) .shift-chip i{border-radius:50%;border-color:#60606040}
-:is(.week-toolbar,.ts-controls) .ts-month-label{background:#fff;border-radius:999px;border-color:#9c9c9c66;box-shadow:inset 0 1px 0 #ffffff}
+:is(.week-toolbar,.ts-controls) .ts-month-label{background:linear-gradient(155deg,#ffffffdf,#ffffff80);border-radius:999px;border-color:#9c9c9c66;box-shadow:inset 0 1px 0 #ffffff}
 :is(.ts-controls,.week-toolbar) input:not([type="checkbox"]){border-radius:999px}
 :is(.table-hint,.ts-view-controls) .zoom-controls output{color:#444444}
 :is(.topbar,.week-toolbar,.ts-controls) .eyebrow{color:#717171}
 :is(.ts-paint,.ts-view-controls,dialog) input[type="checkbox"]{accent-color:#5c5c5c}
-dialog{border-radius:26px;border-color:#ffffffd9;box-shadow:inset 0 1px 0 #ffffff,0 20px 70px #33333329;background:#f7f7f7}
-dialog::backdrop{background:#2c2c2c38;}
-dialog .field :is(input,select){border-radius:14px;background:#fff;border-color:#a8a8a880;box-shadow:inset 0 1px 2px #3a3a3a08}
+dialog{border-radius:26px;border-color:#ffffffd9;box-shadow:inset 0 1px 0 #ffffff,0 20px 70px #33333329;background:linear-gradient(145deg,#ffffffdb,#f3f3f3b0)}
+dialog::backdrop{background:#2c2c2c38;-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+dialog .field :is(input,select){border-radius:14px;background:#ffffffc9;border-color:#a8a8a880;box-shadow:inset 0 1px 2px #3a3a3a08}
 dialog .dialog-note{color:#666666}
 dialog .list-row{border-bottom-color:#9696962e}
 dialog .menu-buttons .button{border-radius:17px}
-dialog .button.square{border-radius:50%;background:#fff}
-#mobile-menu{border-radius:26px 0 0 26px;background:#f7f7f7;border-left:1px solid #ffffffbd;box-shadow:inset 1px 0 0 #ffffff, -12px 0 40px #33333324}
+dialog .button.square{border-radius:50%;background:#ffffffa8}
+#mobile-menu{border-radius:26px 0 0 26px;background:linear-gradient(145deg,#ffffffeb,#f0f0f0cf);-webkit-backdrop-filter:blur(26px) saturate(115%);backdrop-filter:blur(26px) saturate(115%);border-left:1px solid #ffffffbd;box-shadow:inset 1px 0 0 #ffffff, -12px 0 40px #33333324}
 #mobile-menu :is(.topbar,.week-toolbar,.paint-toolbar,.table-hint,.table-bottom,.ts-controls,.ts-paint,.ts-view-controls,.ts-bottom){background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none;border-color:#9e9e9e38}
-#mobile-menu-toggle{border-radius:50%;border-color:#ffffffd9;color:#404040;background:#fff;box-shadow:inset 0 1px 0 #ffffff,0 4px 14px #33333329}
+#mobile-menu-toggle{border-radius:50%;border-color:#ffffffd9;color:#404040;background:linear-gradient(155deg,#ffffffed,#f1f1f1ad);-webkit-backdrop-filter:blur(16px) saturate(160%);backdrop-filter:blur(16px) saturate(160%);box-shadow:inset 0 1px 0 #ffffff,0 4px 14px #33333329}
 #mobile-menu-shade{background:#3131311a}
-.toast{border-radius:19px;background:#363636;color:#ffffff;box-shadow:inset 0 1px 0 #ffffff40,0 6px 22px #32323229}
+.toast{border-radius:19px;background:#363636e6;color:#ffffff;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:inset 0 1px 0 #ffffff40,0 6px 22px #32323229}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  :is(.topbar,.week-toolbar,.paint-toolbar,.table-hint,.table-bottom,.ts-controls,.ts-paint,.ts-view-controls,.ts-bottom,dialog,#mobile-menu,#mobile-menu-toggle){background:#f7f7f7}
+}
+@media(prefers-reduced-transparency:reduce){
+  :is(.topbar,.week-toolbar,.paint-toolbar,.table-hint,.table-bottom,.ts-controls,.ts-paint,.ts-view-controls,.ts-bottom,dialog,#mobile-menu,#mobile-menu-toggle,.toast){-webkit-backdrop-filter:none;backdrop-filter:none;background:#f7f7f7}
+  .toast{background:#363636}
+  dialog::backdrop{-webkit-backdrop-filter:none;backdrop-filter:none}
+}
 @media(prefers-reduced-motion:reduce){
   :is(.topbar,.view-switch,.week-toolbar,.paint-toolbar,.table-hint,.table-bottom,.ts-controls,.ts-paint,.ts-view-controls,.ts-bottom,dialog,#mobile-menu) :is(.button,.shift-chip){transition:none}
 }
@@ -63,6 +71,6 @@ dialog .button.square{border-radius:50%;background:#fff}
 
 /* Акцентные кнопки экспорта сохраняют прежний серый цвет. */
 :is(.topbar,dialog,#mobile-menu) :is(#export-png,#png-share,#ts-png-share){
- color:#fff;background:#414141;
+ color:#fff;background:linear-gradient(155deg,rgba(102,102,102,.96),rgba(61,61,61,.97));
  border-color:rgba(70,70,70,.65);box-shadow:inset 0 1px 0 #ffffff4a,0 3px 8px #32323220;
 }
