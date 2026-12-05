@@ -187,7 +187,7 @@ function refresh(force=false){
  makeBar();if(ALLOW_EDIT&&bar)frame.append(bar);
  surface=document.createElement('div');surface.id='menu-layout-surface';surface.className='menu-layout-surface';surface.dataset.area='top';frame.append(surface);
  footerFrame=document.createElement('section');footerFrame.className='menu-layout-footer';footerFrame.setAttribute('aria-label','Нижняя панель');footerSurface=document.createElement('div');footerSurface.className='menu-layout-surface';footerSurface.dataset.area='bottom';footerFrame.append(footerSurface);
- if(landscape())$('mobile-menu').append(frame,footerFrame);else{const view=monthly()?$('ts-body'):$('table-scroll');view.before(frame);view.after(footerFrame);}
+ if(landscape())$('mobile-menu').append(frame,footerFrame);else{const view=monthly()?$('ts-body'):$('table-scroll'),stage=view.closest('.table-stage')||view;stage.before(frame);stage.after(footerFrame);}
  document.documentElement.classList.add('custom-menu-layout');document.documentElement.classList.toggle('menu-layout-editing',editing);
  if(!db().layouts[key])db().layouts[key]={height:160,footerHeight:64,items:{}};
  for(const el of active){const marker=document.createComment('Исходное место меню');el.before(marker);const area=areaOf(el);roots.push({el,marker,area});el.classList.add('menu-layout-panel');areaSurface(area).append(el);}

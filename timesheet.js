@@ -17,7 +17,7 @@ const schedule=()=>window.LesnoySchedule?window.LesnoySchedule.getState():C.load
 const people=()=>T.employees(book,schedule());
 const cell=(id,date)=>book.days[id]?.[date];
 const io=()=>{if(!window.LesnoyTimesheetIO)throw Error('Модуль Excel и PNG не загрузился. Обновите страницу.');return window.LesnoyTimesheetIO;};
-function toast(message){$('toast').textContent=message;$('toast').hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').hidden=true,5000);}
+function toast(message){window.LesnoyNotice?.show(message,5000);}
 function formError(form,error){let p=form.querySelector('.form-error');if(!p){p=document.createElement('p');p.className='form-error';p.setAttribute('role','alert');form.append(p);}p.textContent=error.message||String(error);}
 function status(){
  const list=people(),drafts=list.reduce((sum,p)=>sum+T.totals(book,p.id,month).drafts,0);

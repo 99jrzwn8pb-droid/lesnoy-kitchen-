@@ -33,7 +33,6 @@
   let brush = null;
   let editMode = false;
   const history = [], future = [];
-  let toastTimer;
   let dirty = false;
   let externalChange = false;
   let exportURL;
@@ -52,12 +51,7 @@
     return a + ' — ' + b;
   };
 
-  function toast(message) {
-    $('toast').textContent = message;
-    $('toast').hidden = false;
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { $('toast').hidden = true; },4500);
-  }
+  function toast(message) { window.LesnoyNotice?.show(message,4500); }
   function showWarning(message, reload = false) {
     const el = $('storage-warning');
     el.replaceChildren(document.createTextNode(message));
