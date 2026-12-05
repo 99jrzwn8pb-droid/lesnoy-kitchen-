@@ -90,17 +90,17 @@ def edit_checks(page):
     page.locator('#ts-cell-form [name=note]').fill("Демонстрация правки")
     submit(page, "#ts-cell-form")
     assert totals(page)["amount"] == 6000, "Decimal comma updates payroll"
-    page.locator("#ts-undo").click()
+    page.locator("#ts-undo-action").click()
     assert totals(page)["amount"] == 4000
     page.locator('#ts-table [data-pay="demo-a"]').click()
     page.locator('#ts-pay-form [name=amount]').fill("12345,67")
     submit(page, "#ts-pay-form")
     assert totals(page)["amount"] == 12345.67, "Manual payout is exact"
-    page.locator("#ts-undo").click()
+    page.locator("#ts-undo-action").click()
     page.once("dialog", lambda dialog: dialog.accept())
     page.locator("#ts-confirm").click()
     assert totals(page)["amount"] == 6000, "Month confirmation pays draft shifts"
-    page.locator("#ts-undo").click()
+    page.locator("#ts-undo-action").click()
     assert totals(page)["amount"] == 4000
 
 
@@ -162,7 +162,7 @@ def clipboard_week_checks(page):
     assert page.evaluate('localStorage.getItem(LesnoyCore.STORAGE_KEY)')==saved
     page.locator('#paste-week-form button[type="submit"]').click()
     assert page.evaluate('Object.keys(LesnoySchedule.getState().departmentWeeks[LesnoySchedule.getState().selectedWeek]).length')>0
-    page.locator('#undo').click()
+    page.locator('#week-undo-action').click()
     assert page.evaluate('JSON.stringify(LesnoySchedule.getState().weeks)')==weeks
     page.locator('#prev-week').click()
     assert page.evaluate('localStorage.getItem(LesnoyTimesheetCore.STORAGE_KEY)')==monthly
@@ -290,12 +290,12 @@ def landscape_function_checks(page):
     page.locator('#ts-cell-form [name=value]').fill('1,5')
     submit(page,'#ts-cell-form')
     assert totals(page)['amount']==value+2000
-    menu_click(page,'#ts-undo')
+    menu_click(page,'#ts-undo-action')
     assert totals(page)['amount']==value
     page.once('dialog',lambda d:d.accept())
     page.locator('#ts-confirm').click()
     assert totals(page)['amount']==value+2000
-    page.locator('#ts-undo').click()
+    page.locator('#ts-undo-action').click()
     assert totals(page)['amount']==value
     page.locator('#ts-freeze').uncheck()
     page.locator('#ts-freeze').check()
@@ -329,7 +329,7 @@ def landscape_function_checks(page):
     page.locator('#interval-form [name=start]').fill('12:00')
     page.locator('#interval-form [name=end]').fill('23:00')
     page.locator('#interval-form button[type=submit]').click()
-    menu_click(page,'#undo')
+    menu_click(page,'#week-undo-action')
     page.locator('#sync-timesheet').click()
     assert not page.locator('#cancel-timesheet-transfer').is_disabled()
     page.once('dialog',lambda d:d.accept())
@@ -446,7 +446,7 @@ def verify_page(browser, base_url, mobile=False):
     assert not errors, f"Browser errors: {errors}"
     label = f"{browser.browser_type.name}-{'iphone' if mobile else 'desktop'}"
     ARTIFACTS.mkdir(parents=True, exist_ok=True)
-    page.locator("#toast").wait_for(state="hidden", timeout=10000)
+    page.locator("#month-notice .toast").wait_for(state="hidden", timeout=10000)
     page.screenshot(path=str(ARTIFACTS / f"{label}.png"), full_page=True)
     for _ in range(3):
         page.locator("#ts-zoom-in").click()

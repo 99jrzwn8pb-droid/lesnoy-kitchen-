@@ -8,6 +8,22 @@
   'use strict';
   const STORAGE_KEY = 'lesnoy-kitchen:timesheet:v1';
   const BACKUP_KEY = STORAGE_KEY + ':backup';
+  const MARK_COLORS = Object.freeze({green:'E2ECCF', blue:'DCEBFA', lilac:'EAE0F4', pink:'F5DDE5'});
+  function normalizeMark(value) {
+    if (value === true || value === 'green') return true;
+    return typeof value === 'string' && Object.prototype.hasOwnProperty.call(MARK_COLORS,value) ? value : null;
+  }
+  function markKey(value) {
+    const mark=normalizeMark(value);return mark===true?'green':mark;
+  }
+  function markColor(value) {
+    const key=markKey(value);return key?MARK_COLORS[key]:null;
+  }
+  function markFromArgb(value) {
+    const rgb=typeof value==='string'?value.toUpperCase():'';
+    const match=Object.keys(MARK_COLORS).find(key=>rgb==='FF'+MARK_COLORS[key]);
+    return normalizeMark(match);
+  }
   const POISON = new Set(['__proto__', 'prototype', 'constructor']);
   const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
   const fail = message => { throw new Error(message); };
@@ -97,7 +113,7 @@
         parseDate(date); month(date.slice(0, 7)); record(cell, 'Смена');
         if (++count > 200000) fail('В табеле больше 200 000 записей о сменах.');
         if (typeof cell.value !== 'number' || !Number.isFinite(cell.value) || cell.value < 0 || cell.value > 3 || typeof cell.confirmed !== 'boolean') fail('Неверная смена: укажите число от 0 до 3 и подтверждение.');
-        out.days[id][date] = { value: cell.value, confirmed: cell.confirmed, note: text(cell.note, 200, 'Примечание', true), ...(cell.marked===true?{marked:true}:{}) };
+        out.days[id][date] = { value: cell.value, confirmed: cell.confirmed, note: text(cell.note, 200, 'Примечание', true), ...(normalizeMark(cell.marked)?{marked:normalizeMark(cell.marked)}:{}) };
       }
     }
     const sources = input.scheduleSources === undefined ? {} : record(input.scheduleSources, 'Связи с графиком');
@@ -345,7 +361,7 @@
         } else {
           const label = String(shift.label).toLocaleUpperCase('ru-RU').trim();
           const isWork = label === 'Р' || /^\d{1,2}(?::\d{2})?\s*[-–—]\s*\d{1,2}(?::\d{2})?$/.test(label);
-          (out.days[id] ||= {})[date] = {value:isWork ? 1 : 0, confirmed:false, note:('Из графика: '+shift.label).slice(0,200),...(before?.marked?{marked:true}:{})};
+          (out.days[id] ||= {})[date] = {value:isWork ? 1 : 0, confirmed:false, note:('Из графика: '+shift.label).slice(0,200),...(before?.marked?{marked:before.marked}:{})};
           (out.scheduleSources[id] ||= {})[date] = {week:monday, employee:p.id};
           const m = date.slice(0,7); if (!touched.has(m)) touched.set(m,new Set()); touched.get(m).add(id); added++;
         }
@@ -421,5 +437,5 @@
     } catch (_) { /* Успешная запись основного табеля не отменяется ошибкой копии. */ }
     return next;
   }
-  return { STORAGE_KEY, BACKUP_KEY, createBook, validateBook, load, save, monthKey, checkMonth, dayCount, dateOf, addMonths, parseDate, normalizeName, employees, completeRosterDepartments, mergeImportedDuplicates, employeeMap, resolveEmployee, profile, totals, monthlyTotal, snapshotProfiles, importWeek, weekTransferEntries, cancelWeekTransfer };
+  return { STORAGE_KEY, BACKUP_KEY, MARK_COLORS, markKey, markColor, markFromArgb, normalizeMark, createBook, validateBook, load, save, monthKey, checkMonth, dayCount, dateOf, addMonths, parseDate, normalizeName, employees, completeRosterDepartments, mergeImportedDuplicates, employeeMap, resolveEmployee, profile, totals, monthlyTotal, snapshotProfiles, importWeek, weekTransferEntries, cancelWeekTransfer };
 });

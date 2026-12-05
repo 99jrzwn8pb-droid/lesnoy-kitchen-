@@ -1,0 +1,9 @@
+/* Preserve the original green while keeping colored marks clear around draft indicators. */
+.ts-table .ts-marked{background:var(--ts-mark-color,#e2eccf)}
+#ts-green-mark{-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+#ts-green-mark span{background:var(--ts-mark-color,#e2eccf);box-shadow:0 0 0 1px #5a5a5a75}
+#ts-green-mark[aria-pressed=true] span{box-shadow:0 0 0 1px var(--ts-mark-color,#e2eccf)}
+.ts-color-palette{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.ts-color-palette .button{display:flex;align-items:center;justify-content:center;gap:7px;min-height:44px}
+.ts-color-palette .button span{flex:none;display:inline-block;width:14px;height:14px;border:1px solid #5a5a5a75;border-radius:50%;background:var(--ts-mark-color)}
+

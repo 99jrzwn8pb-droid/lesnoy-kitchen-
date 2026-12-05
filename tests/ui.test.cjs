@@ -60,7 +60,7 @@ function harness(t, shared = new Map(), initialURL = 'https://lesnoy.example/kit
     Object.defineProperty(table,property,{get:()=>value});
   }
   w.addEventListener('error', event => errors.push(event.error?.message || event.message));
-  for (const file of ['core.js', 'png.js', 'viewport.js', 'app.js']) {
+  for (const file of ['core.js', 'png.js', 'viewport.js', 'notice.js', 'app.js']) {
     w.eval(fs.readFileSync(path.join(site, file), 'utf8') + '\n//# sourceURL=' + file);
   }
   t.after(() => {
@@ -228,7 +228,7 @@ test('importing an old backup preserves archived labels and reuses an existing m
   h.click('[data-brush="existing-manual"]'); h.click(h.cell('legacy-person',6));
   assert.equal(h.read().weeks['2026-11-16']['legacy-person'][6],'existing-manual');
   assert.deepEqual(h.read().weeks['2026-11-16']['legacy-person'].slice(0,5),['late','off','vacation','sick','day']);
-  h.click('#undo');
+  h.click('#week-undo-action');
   assert.equal(h.read().weeks['2026-11-16']['legacy-person'][6],'');
 });
 
@@ -261,8 +261,10 @@ test('roster file shows preview, preserves existing shifts and IDs, and can be i
   assert.match(h.q('#dialog-body').textContent, /Добавится: 0, обновится: 0/);
   h.click('#confirm-roster');
   assert.equal(h.read().employees.length, 2, 'Repeated import must not duplicate employees');
-  h.click('#undo'); h.click('#undo');
-  assert.equal(h.read().employees.length, 1);
+  h.click('#week-undo-action');
+  assert.equal(h.read().employees.length, 1, 'No-op import does not add a history step');
+  h.click('#week-redo-action'); assert.equal(h.read().employees.length, 2);
+  h.click('#week-undo-action');
   assert.equal(h.read().employees[0].phone, 'ТЕСТ-ТЕЛЕФОН');
   assert.deepEqual(h.read().weeks, before.weeks);
   assert.deepEqual(h.requests, []);
@@ -277,7 +279,7 @@ test('roster cancellation, invalid input and empty phone preserve current data',
   assert.equal(h.shared.get(KEY), beforeRaw);
   const invalid = testRoster(); invalid.employees[1].department = 'unknown';
   await h.importData(JSON.stringify(invalid));
-  assert.match(h.q('#toast').textContent, /Импорт не выполнен/);
+  assert.match(h.q('#week-notice .toast').textContent, /Импорт не выполнен/);
   assert.equal(h.shared.get(KEY), beforeRaw);
   const blank = testRoster(); blank.employees[0].phone = '';
   await h.importData(JSON.stringify(blank)); h.click('#confirm-roster');
@@ -328,7 +330,7 @@ test('invalid private roster links are cleared and rejected without changing sav
     h.w.dispatchEvent(new h.w.HashChangeEvent('hashchange'));
     assert.equal(h.w.location.hash, '');
     assert.equal(h.shared.get(KEY), beforeRaw);
-    assert.match(h.q('#toast').textContent, /Изменения не применены/);
+    assert.match(h.q('#week-notice .toast').textContent, /Изменения не применены/);
     assert.equal(h.q('#editor-dialog').open, false);
   }
   assert.deepEqual(h.requests, []);
@@ -465,8 +467,8 @@ test('paste a valid Excel range, reject unknown values atomically, then undo', t
   const before = h.shared.get(KEY);
   paste('Р\tНЕИЗВЕСТНО');
   assert.equal(h.shared.get(KEY), before);
-  assert.match(h.q('#toast').textContent, /Неизвестная смена/);
-  h.click('#undo');
+  assert.match(h.q('#week-notice .toast').textContent, /Неизвестная смена/);
+  h.click('#week-undo-action');
   state = h.read();
   assert.ok(!state.weeks[state.selectedWeek]?.[person]);
 });
@@ -477,7 +479,7 @@ test('JSON import validates first, preserves state on rejection, imports all dat
   const before = h.shared.get(KEY);
   await h.importData('{bad JSON');
   assert.equal(h.shared.get(KEY), before);
-  assert.match(h.q('#toast').textContent, /Импорт не выполнен/);
+  assert.match(h.q('#week-notice .toast').textContent, /Импорт не выполнен/);
   const invalid = h.read(); invalid.weeks[invalid.selectedWeek] = {unknown_person: Array(7).fill('day')};
   await h.importData(JSON.stringify(invalid));
   assert.equal(h.shared.get(KEY), before);
@@ -489,7 +491,7 @@ test('JSON import validates first, preserves state on rejection, imports all dat
   assert.equal(h.read().employees[0].name, incoming.employees[0].name);
   assert.equal(h.read().weeks[incoming.selectedWeek][incoming.employees[0].id][1], 'work');
   assert.equal(h.confirmations.length, 1);
-  h.click('#undo');
+  h.click('#week-undo-action');
   assert.equal(h.read().employees[0].name, 'Тестовый повар');
 });
 
@@ -516,7 +518,7 @@ test('quota failure never claims saved success and keeps in-memory edits exporta
   h.click(h.cell(person, 1));
   assert.equal(h.shared.get(KEY), persistedBefore, 'Failed write must leave persisted state unchanged');
   assert.equal(h.q('#save-status').textContent, 'Не сохранено');
-  assert.match(h.q('#toast').textContent, /не сохранены/);
+  assert.match(h.q('#week-notice .toast').textContent, /не сохранены/);
   assert.equal(h.q('#storage-warning').hidden, false);
   assert.match(h.q('#storage-warning').textContent, /JSON/);
   assert.equal(h.q(h.cell(person, 1)).getAttribute('aria-label').split(': ').at(-1), '10–22', 'Edit remains in memory');
@@ -533,7 +535,7 @@ test('external-tab change freezes writes and calendar boundaries report a useful
   const person = h.addEmployee();
   h.setDate('1900-01-01');
   h.click('#prev-week');
-  assert.match(h.q('#toast').textContent, /граница календаря/);
+  assert.match(h.q('#week-notice .toast').textContent, /граница календаря/);
   const before = h.shared.get(KEY);
   h.w.dispatchEvent(new h.w.StorageEvent('storage', {key: KEY, newValue: before}));
   h.click(h.cell(person, 0));
@@ -599,7 +601,7 @@ test('filled cell opens editing without changing data, and explicit deletion aff
   assert.equal(h.q('#editor-dialog').open, false);
   const reloaded = harness(t, h.shared);
   assert.equal(reloaded.read().weeks['2026-11-16'][first][0], '');
-  h.click('#undo');
+  h.click('#week-undo-action');
   assert.equal(h.read().weeks['2026-11-16'][first][0], 'day');
 });
 
@@ -844,7 +846,7 @@ test('invalid, missing or ambiguous private contacts leave saved data and the re
     assert.equal(h.w.location.hash,'');
     assert.equal(h.shared.get(KEY),before);
     assert.equal(h.shared.get(ROSTER_KEY),cacheBefore);
-    assert.match(h.q('#toast').textContent,/Изменения не применены/);
+    assert.match(h.q('#week-notice .toast').textContent,/Изменения не применены/);
   }
   h.addEmployee('Тестовый повар','ТЕСТ-ОДНОФАМИЛЕЦ');
   const ambiguousBefore=h.shared.get(KEY);
@@ -852,7 +854,7 @@ test('invalid, missing or ambiguous private contacts leave saved data and the re
   assert.equal(h.w.location.hash,'');
   assert.equal(h.shared.get(KEY),ambiguousBefore,'Ambiguous full names must not choose an arbitrary employee');
   assert.equal(h.shared.get(ROSTER_KEY),cacheBefore);
-  assert.match(h.q('#toast').textContent,/Изменения не применены/);
+  assert.match(h.q('#week-notice .toast').textContent,/Изменения не применены/);
   assert.deepEqual(h.requests,[]);
 });
 
@@ -986,7 +988,7 @@ test('private week link copies named rows including blanks while preserving othe
   assert.equal(h.q(h.cell(person,1)).textContent.trim(),'','A blank from the imported row must clear the previously filled day');
   const reloaded=harness(t,h.shared);
   assert.deepEqual(reloaded.read().weeks,after.weeks);
-  h.click('#undo');
+  h.click('#week-undo-action');
   assert.deepEqual(h.read().weeks,before.weeks);
   assert.deepEqual(h.read().employees,before.employees);
   assert.deepEqual(h.requests,[]);
@@ -1032,7 +1034,7 @@ test('invalid private week data is rejected atomically after its address fragmen
     assert.equal(h.w.location.hash,'');
     assert.equal(h.shared.get(KEY),before,'Invalid data must not change any saved row');
     assert.equal(h.shared.get(ROSTER_KEY),cacheBefore);
-    assert.match(h.q('#toast').textContent,/Изменения не применены/);
+    assert.match(h.q('#week-notice .toast').textContent,/Изменения не применены/);
   }
   assert.deepEqual(h.requests,[]);
 });
@@ -1047,7 +1049,7 @@ test('week JSON import uses the same targeted update and remains reversible', as
   assert.deepEqual(after.employees,before.employees);
   assert.deepEqual(after.departments,before.departments);
   assert.equal(h.confirmations.length,0,'Explicit targeted schedule import does not use the full-backup replacement prompt');
-  h.click('#undo');assert.deepEqual(h.read().weeks,before.weeks);
+  h.click('#week-undo-action');assert.deepEqual(h.read().weeks,before.weeks);
 });
 
 const departmentCell = (department,day) => `[data-department-cell="${department}"][data-day="${day}"]`;
@@ -1073,7 +1075,7 @@ test('department calendar cells persist manual intervals and deletion without ch
   reloaded.click('#delete-cell-shift');
   assert.equal(reloaded.read().departmentWeeks['2026-11-16'].hot[4],'');
   assert.equal(reloaded.read().departmentWeeks['2026-11-16'].hot[1],'day');
-  reloaded.click('#undo');assert.equal(reloaded.read().departmentWeeks['2026-11-16'].hot[4],night.id);
+  reloaded.click('#week-undo-action');assert.equal(reloaded.read().departmentWeeks['2026-11-16'].hot[4],night.id);
   assert.deepEqual(reloaded.read().weeks,before.weeks);
 });
 
@@ -1105,7 +1107,7 @@ test('department cells support keyboard navigation, custom text and clearing wit
   assert.equal(h.q('#editor-dialog').open,true);h.click('#close-dialog');
   h.q(departmentCell('hot',0)).dispatchEvent(new h.w.KeyboardEvent('keydown',{key:'Delete',bubbles:true,cancelable:true}));
   assert.equal(h.read().departmentWeeks['2026-11-16'].hot[0],'');
-  h.click('#undo');assert.equal(h.read().departmentWeeks['2026-11-16'].hot[0],custom.id);
+  h.click('#week-undo-action');assert.equal(h.read().departmentWeeks['2026-11-16'].hot[0],custom.id);
 });
 
 test('section-only shift usage prevents preset removal and deleting an empty department cleans its saved rows', t => {
@@ -1230,7 +1232,7 @@ test('copy exports the open week as 14 Excel columns including departments, blan
  const rows=h.clipboard[0].split('\n').map(r=>r.split('\t'));assert.equal(rows.length,h.read().departments.length+h.read().employees.length);assert.ok(rows.every(r=>r.length===14));
  assert.deepEqual(rows[0].slice(2,4),['11:30','23:30']);assert.deepEqual(rows[1].slice(8,10),['15:30','03:30']);assert.deepEqual(rows[1].slice(0,2),['','']);
  h.click('#next-week');h.paste(departmentCell('hot',0),h.clipboard[0]);assert.equal(h.read().weeks['2026-11-30'][person][4],night);assert.equal(h.read().departmentWeeks['2026-11-30'].hot[1],'midday');
- h.click('#undo');assert.equal(h.read().weeks['2026-11-30'],undefined);
+ h.click('#week-undo-action');assert.equal(h.read().weeks['2026-11-30'],undefined);
 });
 
 test('denied clipboard write offers manually selectable text without claiming success or changing data',async t=>{
@@ -1241,7 +1243,7 @@ test('denied clipboard write offers manually selectable text without claiming su
 
 
 test('invalid paired Excel times are rejected atomically',t=>{
- const h=harness(t),person=h.addEmployee(),before=h.shared.get(KEY);const values=Array(14).fill('');values[0]='10:00';values[1]='25:00';h.paste(h.cell(person,0),values.join('\t'));assert.equal(h.shared.get(KEY),before);assert.match(h.q('#toast').textContent,/Не удалось прочитать/);
+ const h=harness(t),person=h.addEmployee(),before=h.shared.get(KEY);const values=Array(14).fill('');values[0]='10:00';values[1]='25:00';h.paste(h.cell(person,0),values.join('\t'));assert.equal(h.shared.get(KEY),before);assert.match(h.q('#week-notice .toast').textContent,/Не удалось прочитать/);
 });
 
 test('clipboard protects formula-like shift text for Excel and restores the original label on paste',async t=>{
@@ -1255,7 +1257,7 @@ test('paste button reads clipboard without writes, applies to open week and supp
  const h=harness(t),person=h.addEmployee();h.setDate('2026-11-16');h.click(h.cell(person,0));h.click('#copy-week');const source=JSON.stringify(h.read().weeks['2026-11-16']);h.click('#next-week');
  h.w.navigator.clipboard.readText=async()=>h.clipboard[0];const before=h.shared.get(KEY);h.click('#paste-week');await new Promise(r=>setImmediate(r));assert.equal(h.q('#paste-week-text').value,h.clipboard[0]);assert.equal(h.shared.get(KEY),before);
  h.submit('#paste-week-form',{});assert.equal(h.q('#editor-dialog').open,false);assert.equal(h.read().weeks['2026-11-23'][person][0],'day');assert.equal(JSON.stringify(h.read().weeks['2026-11-16']),source);
- h.click('#undo');assert.equal(h.read().weeks['2026-11-23'],undefined);
+ h.click('#week-undo-action');assert.equal(h.read().weeks['2026-11-23'],undefined);
 });
 
 test('denied clipboard read allows manual paste, cancellation and atomic rejection of invalid text',async t=>{

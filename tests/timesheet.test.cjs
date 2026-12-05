@@ -61,7 +61,7 @@ function harness(t, shared = storageFixture()) {
     el.setPointerCapture=()=>{};el.releasePointerCapture=()=>{};
   }
   w.addEventListener('error',event=>errors.push(event.error?.message || event.message));
-  for(const file of ['core.js','png.js','viewport.js','app.js','timesheet-core.js','timesheet-io.js','timesheet-viewport.js','timesheet.js']) w.eval(fs.readFileSync(path.join(site,file),'utf8')+'\n//# sourceURL='+file);
+  for(const file of ['core.js','png.js','viewport.js','notice.js','app.js','timesheet-core.js','timesheet-io.js','timesheet-viewport.js','timesheet.js','today-header.js','employee-search.js']) w.eval(fs.readFileSync(path.join(site,file),'utf8')+'\n//# sourceURL='+file);
   t.after(()=>{w.close();assert.deepEqual(errors,[],'No uncaught DOM errors');assert.deepEqual(requests,[],'Monthly editing works offline');});
   const q=selector=>{const el=w.document.querySelector(selector);assert.ok(el,'Expected DOM element '+selector);return el;};
   const click=selector=>q(selector).click();
@@ -96,7 +96,7 @@ test('fractional confirmed shifts, draft cells, fixed salary, manual pay and und
   assert.equal(Monthly.totals(h.read(),'test-salary','2026-11').amount,41000);
   h.click(h.cell('test-shift','2026-11-03'));h.submit('#ts-cell-form',{value:'1.5',confirmed:true,note:'Тестовая корректировка'});
   assert.equal(Monthly.totals(h.read(),'test-shift','2026-11').amount,3600);
-  h.click('#ts-undo');assert.equal(h.read().days['test-shift']['2026-11-03'].value,.5);
+  h.click('#ts-undo-action');assert.equal(h.read().days['test-shift']['2026-11-03'].value,.5);
   h.click('[data-pay="test-shift"]');h.submit('#ts-pay-form',{amount:'1777.25'});
   assert.equal(Monthly.totals(h.read(),'test-shift','2026-11').amount,1777.25);
   h.click('[data-pay="test-shift"]');h.submit('#ts-pay-form',{amount:''});
@@ -238,7 +238,7 @@ test('all-week cancellation survives reload and supports cancel confirmation, un
  reload.w.confirm=()=>true;reload.click('#ts-cancel-week');
  assert.equal(reload.read().days['test-shift']['2026-11-16'],undefined);assert.equal(reload.q('#ts-cancel-week').disabled,true);
  assert.equal(shared.get(WEEKLY),weekly);
- reload.click('#ts-undo');assert.equal(reload.read().days['test-shift']['2026-11-16'].value,1);
+ reload.click('#ts-undo-action');assert.equal(reload.read().days['test-shift']['2026-11-16'].value,1);
  reload.click('#ts-back');reload.click('#next-week');assert.equal(reload.q('#cancel-timesheet-transfer').disabled,true);
  reload.click('#prev-week');assert.equal(reload.q('#cancel-timesheet-transfer').disabled,false);
  reload.click('#cancel-timesheet-transfer');reload.click('#sync-timesheet');assert.equal(reload.read().days['test-shift']['2026-11-16'].value,1);
@@ -256,4 +256,35 @@ test('startup saves missing department and row position, survives reload and pre
  b.roster=[{id:'anchor',name:'Основной повар',role},{id:'other',name:'Другая строка',role:'Другой цех'},{id:'test-shift',name:'Тестовый повар',role:''}];b.days['test-shift']={'2026-11-30':{value:1,confirmed:true,note:''}};shared.set(MONTHLY,JSON.stringify(b));const weekly=shared.get(WEEKLY);
  const h=harness(t,shared),fixed=h.read();assert.deepEqual(fixed.roster.map(p=>p.id),['anchor','test-shift','other']);assert.equal(fixed.roster[1].role,role);assert.deepEqual(fixed.days,b.days);assert.deepEqual(fixed.people,b.people);assert.equal(shared.get(WEEKLY),weekly);assert.equal(JSON.parse(shared.get(MONTHLY)).roster[1].role,role);
  const reloaded=harness(t,shared);assert.deepEqual(reloaded.read().roster,fixed.roster);
+});
+
+test('search, date highlight and colored marking use the same rendered app without changing payroll', async t=>{
+  const h=harness(t);
+  const stores=new Map(h.shared);
+  const queries=[['#ts-back','#schedule-body [data-employee="test-shift"]'],['#ts-open','#ts-table .ts-name [data-rate="test-shift"]']];
+  for(const [section,target] of queries){
+    h.click(section); h.click('#data-menu'); h.click('#employee-search-open');
+    const input=h.q('input[name="employee-query"]');input.value='Тестовый пов';
+    input.dispatchEvent(new h.w.Event('input',{bubbles:true}));
+    h.click('.employee-search-results button');
+    await new Promise(resolve=>h.w.requestAnimationFrame(()=>h.w.requestAnimationFrame(()=>resolve())));
+    assert.ok(h.q(target).classList.contains('employee-search-hit'));
+  }
+  assert.deepEqual(h.shared,stores,'Search is read-only');
+  const now=new h.w.Date(),month=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0')].join('-');
+  h.month(month);
+  await h.tick();
+  const header=h.q('#ts-table thead th[aria-current="date"]');
+  assert.equal(Number(header.textContent),now.getDate());
+  assert.equal(h.w.document.querySelectorAll('#ts-table tbody [aria-current="date"]').length,0);
+  h.month('2026-11');
+  h.q('#ts-brush-confirmed').checked=true;
+  const cell=h.cell('test-shift','2026-11-03');h.click(cell);
+  const wages=Monthly.monthlyTotal(h.read(),Monthly.employees(h.read(),fixture()),'2026-11');
+  h.q('#ts-green-mark').dispatchEvent(new h.w.KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true,cancelable:true}));
+  h.click('[data-mark-color="blue"]');h.click(cell);
+  assert.equal(h.read().days['test-shift']['2026-11-03'].marked,'blue');
+  assert.equal(Monthly.monthlyTotal(h.read(),Monthly.employees(h.read(),fixture()),'2026-11'),wages);
+  h.click('#ts-undo-action');assert.equal(h.read().days['test-shift']['2026-11-03'].marked,undefined);
+  h.click('#ts-redo-action');assert.equal(h.read().days['test-shift']['2026-11-03'].marked,'blue');
 });
