@@ -285,11 +285,14 @@ test('search, date highlight and colored marking use the same rendered app witho
   const cell=h.cell('test-shift','2026-11-03');h.click(cell);
   const wages=Monthly.monthlyTotal(h.read(),Monthly.employees(h.read(),fixture()),'2026-11');
   h.q('#ts-green-mark').dispatchEvent(new h.w.KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true,cancelable:true}));
-  h.click('[data-mark-color="blue"]');h.click(cell);
-  assert.equal(h.read().days['test-shift']['2026-11-03'].marked,'blue');
+  const choices=[...h.w.document.querySelectorAll('#ts-dialog [data-mark-color]')].map(button=>[button.dataset.markColor,button.textContent.trim()]);
+  assert.deepEqual(choices,[['green','Доп смена'],['pink','Доставить смену']]);
+  assert.equal(Monthly.markColor('blue'),'DCEBFA','Existing blue marks are still supported');
+  h.click('[data-mark-color="pink"]');h.click(cell);
+  assert.equal(h.read().days['test-shift']['2026-11-03'].marked,'pink');
   assert.equal(Monthly.monthlyTotal(h.read(),Monthly.employees(h.read(),fixture()),'2026-11'),wages);
   h.click('#ts-undo-action');assert.equal(h.read().days['test-shift']['2026-11-03'].marked,undefined);
-  h.click('#ts-redo-action');assert.equal(h.read().days['test-shift']['2026-11-03'].marked,'blue');
+  h.click('#ts-redo-action');assert.equal(h.read().days['test-shift']['2026-11-03'].marked,'pink');
 });
 
 test('two fast taps open the mark palette while one tap toggles the brush and holding does not open it', t=>{

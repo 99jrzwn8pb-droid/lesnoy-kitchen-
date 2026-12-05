@@ -13,7 +13,8 @@ const loaded=T.load(storage);
 let book=loaded.book,month=book.selectedMonth,active=false,dirty=false,external=false,history=[],future=[],brush='1',view;
 let warning=loaded.error||'',exportURL,exportSequence=0,importSequence=0,lastFocus,weeklyPNG,oldStatus;
 const dialog=$('ts-dialog');
-const marks={green:'Зелёный',blue:'Голубой',lilac:'Сиреневый',pink:'Розовый'};
+const marks={green:'Доп смена',blue:'Голубой',lilac:'Сиреневый',pink:'Доставить смену'};
+const paletteMarkKeys=['green','pink'];
 let markChoice='green';
 const markButton=$('ts-green-mark');
 markButton.setAttribute('aria-haspopup','dialog');
@@ -73,7 +74,7 @@ function focusCell(id,date){const b=$('ts-table').querySelector('[data-ts-person
 function toggleColorMark(id,date){if(!cell(id,date)){toast('Сначала поставь смену в эту ячейку.');return;}commit(next=>{const x=next.days[id][date];if(T.markKey(x.marked)===markChoice)delete x.marked;else x.marked=T.normalizeMark(markChoice);});focusCell(id,date);}
 function openMarkPalette(){
  if(!active||dialog.open)return;
- modal('Цвет отметки','<div class="ts-color-palette">'+Object.entries(marks).map(([key,label])=>'<button type="button" class="button" data-mark-color="'+key+'" aria-pressed="'+(key===markChoice)+'"><span aria-hidden="true" style="--ts-mark-color:#'+T.MARK_COLORS[key]+'"></span>'+esc(label)+'</button>').join('')+'</div><p class="dialog-note">Нажми ячейку со сменой, чтобы её пометить. Повторное нажатие тем же цветом снимет отметку.</p><div class="form-actions"><button type="button" class="button" data-ts-close>Закрыть</button></div>',body=>{
+ modal('Цвет отметки','<div class="ts-color-palette">'+paletteMarkKeys.map(key=>'<button type="button" class="button" data-mark-color="'+key+'" aria-pressed="'+(key===markChoice)+'"><span aria-hidden="true" style="--ts-mark-color:#'+T.MARK_COLORS[key]+'"></span>'+esc(marks[key])+'</button>').join('')+'</div><p class="dialog-note">Нажми ячейку со сменой, чтобы её пометить. Повторное нажатие тем же цветом снимет отметку.</p><div class="form-actions"><button type="button" class="button" data-ts-close>Закрыть</button></div>',body=>{
   body.querySelectorAll('[data-mark-color]').forEach(button=>button.onclick=()=>{
    markChoice=button.dataset.markColor;brush='green-mark';
    const landscapeToggle=$('mobile-menu-toggle');
