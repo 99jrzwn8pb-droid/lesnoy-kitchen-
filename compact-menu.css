@@ -166,7 +166,6 @@ html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) :is(.week-toolbar
  padding:5px 10px;
  border-radius:var(--toolbar-round);
  white-space:nowrap;
- color:#284b39;
 }
 html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) .ts-month-tools #ts-green-mark{
  margin:0;
@@ -233,9 +232,6 @@ html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) :is(.paint-toolba
  justify-self:end;
 }
 html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) :is(.paint-toolbar,.ts-paint) .history-pair .button{min-height:var(--toolbar-hit)}
-html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) .ts-paint #ts-confirm{
- color:#284b39;
-}
 
 @media(max-width:365px){
  html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) .ts-navigation .ts-month-picker{grid-column:1;grid-row:1}
@@ -302,16 +298,24 @@ html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) :is(.week-toolbar
  border-radius:17px;
 }
 html.sheet-app{
- --control-glass:radial-gradient(ellipse at 16% 0,#ffffffb8,transparent 58%),linear-gradient(158deg,#edf4fae8,#bacbdc95);
- --control-glass-hover:radial-gradient(ellipse at 16% 0,#ffffffe0,transparent 58%),linear-gradient(158deg,#eef5fbea,#b2c7dca8);
- --control-glass-edge:#70859b64;
- --control-glass-solid:#e3ebf3;
+ --control-glass:linear-gradient(155deg,#fffffff7,#ffffffa6);
+ --control-glass-hover:linear-gradient(155deg,#ffffff,#ffffffe0);
+ --control-glass-edge:#77777752;
+ --control-glass-solid:#fff;
+ --panel-glass:linear-gradient(145deg,#edededf0,#dbdbdbbf);
+ --panel-solid:#e8e8e8;
+}
+html.sheet-app :is(.topbar,.week-toolbar,.ts-controls,.paint-toolbar,.ts-paint,.table-hint,.ts-view-controls,.table-bottom,.ts-bottom,dialog):not(#mobile-menu *){
+ background:var(--panel-glass);
+}
+html.sheet-app #mobile-menu{
+ background:var(--panel-glass);
 }
 html.sheet-app :is(.topbar,.week-toolbar,.ts-controls,.paint-toolbar,.ts-paint,.table-hint,.ts-view-controls,.table-bottom,.ts-bottom,dialog) :is(.button,.shift-chip):not([aria-pressed="true"],#export-png,#png-share,#ts-png-share),
 html.sheet-app #mobile-menu-toggle{
  background:var(--control-glass);
  border-color:var(--control-glass-edge);
- box-shadow:inset 0 1px 0 #ffffffdf,inset 0 -1px 0 #73849a16,0 1px 4px #3a526a21;
+ box-shadow:inset 0 1px 0 #ffffffdf,inset 0 -1px 0 #77777716,0 1px 4px #33333318;
 }
 html.sheet-app :is(.topbar,.week-toolbar,.ts-controls,.paint-toolbar,.ts-paint,.table-hint,.ts-view-controls,.table-bottom,.ts-bottom,dialog) :is(.button,.shift-chip):not([aria-pressed="true"],#export-png,#png-share,#ts-png-share,:disabled):hover,
 html.sheet-app #mobile-menu-toggle:hover{
@@ -319,15 +323,44 @@ html.sheet-app #mobile-menu-toggle:hover{
 }
 html.sheet-app :is(.topbar,.week-toolbar,.ts-controls,.paint-toolbar,.ts-paint,.table-hint,.ts-view-controls,.table-bottom,.ts-bottom,dialog) :is(.button,.shift-chip):not([aria-pressed="true"],#export-png,#png-share,#ts-png-share,:disabled):active,
 html.sheet-app #mobile-menu-toggle:active{
- box-shadow:inset 0 1px 3px #4c627138,0 1px 1px #3a526a16;
+ box-shadow:inset 0 1px 3px #44444438,0 1px 1px #33333316;
 }
-html.sheet-app :is(#sync-timesheet,#ts-import-week,#ts-confirm,#ts-green-mark){
- --control-glass:radial-gradient(ellipse at 16% 0,#ffffffbc,transparent 58%),linear-gradient(158deg,#ebf6e8ed,#b8ceb3a8);
- --control-glass-hover:radial-gradient(ellipse at 16% 0,#ffffffdc,transparent 58%),linear-gradient(158deg,#eef9e9ee,#a8c6a9bc);
- --control-glass-edge:#6883656b;
- --control-glass-solid:#e2edde;
+/* Shift presets are a compact grid; erase and inventory stay together below. */
+html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) .paint-toolbar #shift-palette{
+ display:grid;
+ grid-template-columns:repeat(6,minmax(0,1fr));
+ gap:var(--toolbar-space);
+}
+html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) .paint-toolbar #shift-palette>.shift-chip{
+ grid-column:span 2;
+ min-width:0;
+ margin:0;
+ padding-inline:4px;
+ text-align:center;
+}
+html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) .paint-toolbar #shift-palette:has(>[data-brush=""]:nth-child(3))>[data-brush]:not([data-brush=""]){
+ grid-column:span 3;
+}
+html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) .paint-toolbar #shift-palette:has(>[data-brush=""]:nth-child(2))>[data-brush]:not([data-brush=""]){
+ grid-column:1/-1;
+}
+html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) .paint-toolbar #shift-palette>[data-brush=""]{
+ grid-column:1 / span 3;
+}
+html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) .paint-toolbar #shift-palette>#revision-picker{
+ grid-column:4 / span 3;
+}
+@media(min-width:890px){
+ html.sheet-app:not(.custom-menu-layout) main .paint-toolbar:not(#mobile-menu *) #shift-palette{
+  flex:0 1 420px;
+  max-width:100%;
+ }
+}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+ html.sheet-app{--panel-glass:var(--panel-solid)}
 }
 @media(prefers-reduced-transparency:reduce){
+ html.sheet-app{--panel-glass:var(--panel-solid)}
  html.sheet-app :is(.topbar,.week-toolbar,.ts-controls,.paint-toolbar,.ts-paint,.table-hint,.ts-view-controls,.table-bottom,.ts-bottom,dialog) :is(.button,.shift-chip):not([aria-pressed="true"],#export-png,#png-share,#ts-png-share),
  html.sheet-app #mobile-menu-toggle{
   background:var(--control-glass-solid);

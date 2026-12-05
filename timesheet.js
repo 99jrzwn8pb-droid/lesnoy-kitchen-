@@ -10,7 +10,7 @@ const money=x=>new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2}).format(x
 const monthName=m=>new Intl.DateTimeFormat('ru-RU',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(m+'-01T12:00:00Z'));
 let storage;try{storage=window.localStorage;}catch(_){storage=null;}
 const loaded=T.load(storage);
-let book=loaded.book,month=book.selectedMonth,active=false,dirty=false,external=false,history=[],future=[],brush='1',view;
+let book=loaded.book,month=book.selectedMonth,active=false,dirty=false,external=false,history=[],future=[],brush=null,view;
 let warning=loaded.error||'',exportURL,exportSequence=0,importSequence=0,lastFocus,weeklyPNG,oldStatus;
 const dialog=$('ts-dialog');
 const marks={green:'Доп смена',blue:'Голубой',lilac:'Сиреневый',pink:'Доставить смену'};

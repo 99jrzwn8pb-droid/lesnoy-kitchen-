@@ -47,20 +47,36 @@ def glass_controls(page, monthly):
       const css = s => getComputedStyle(document.querySelector(s));
       const control = css(monthly?'#ts-prev':'#prev-week');
       const action = css(monthly?'#ts-import-week':'#sync-timesheet');
-      const panel = css(monthly?'.ts-controls':'.week-toolbar');
+      const panel = css(document.documentElement.classList.contains('landscape-sheet')?'#mobile-menu':monthly?'.ts-controls':'.week-toolbar');
       const selected = css(monthly?'#ts-open':'#ts-back');
       const secondary = css('#data-menu');
       const history = css(monthly?'#ts-redo-action':'#week-redo-action');
       return {
         separate: control.backgroundImage!==panel.backgroundImage && control.backgroundImage===secondary.backgroundImage,
-        tinted: control.backgroundImage.includes('186, 203, 220') && control.backgroundImage.includes('radial-gradient'),
+        neutral: control.backgroundImage.includes('255, 255, 255') && panel.backgroundImage.includes('237, 237, 237'),
         round: control.borderTopLeftRadius==='999px',
-        green: action.backgroundImage.includes('184, 206, 179'),
+        actionsAlsoWhite: action.backgroundImage===control.backgroundImage,
         selected: selected.backgroundImage!==control.backgroundImage && selected.color==='rgb(255, 255, 255)',
         history: history.borderLeftWidth==='0px' && +history.opacity<1
       };
     }""", monthly)
     assert all(result.values()), result
+
+
+def week_grid(page):
+    assert page.evaluate("""() => {
+      const palette = document.querySelector('#shift-palette');
+      const bounds = node => node.getBoundingClientRect();
+      const items = [...palette.querySelectorAll('[data-brush]:not([data-brush=""])')].map(bounds);
+      const erase = bounds(palette.querySelector('[data-brush=""]'));
+      const revision = bounds(palette.querySelector('#revision-picker'));
+      const near = (x,y)=>Math.abs(x-y)<1;
+      const first=items.slice(0,3);
+      return first.length>0 && getComputedStyle(palette).display==='grid' &&
+        first.every(item=>near(item.top,first[0].top)&&near(item.width,first[0].width)) &&
+        items.every(item=>item.bottom < erase.top) && near(erase.top,revision.top) &&
+        near(erase.width,revision.width) && near(first[0].left,erase.left) && near(first.at(-1).right,revision.right);
+    }"""), 'Shift presets fill equal columns above the two secondary tools'
 
 
 def run(browser,url):
@@ -81,9 +97,16 @@ def run(browser,url):
             organized_rows(page,monthly)
             page.mouse.move(0,0)
             glass_controls(page,monthly)
+            if not monthly: week_grid(page)
             if monthly:
                 for id in ['ts-png','ts-export','ts-backup','ts-restore','ts-csv','ts-brush-confirmed']:assert not page.locator('#'+id).is_visible()
                 page.locator('#data-menu').click();assert page.locator('[data-month-action=ts-export]').is_visible();assert page.locator('#menu-fact').is_checked();page.locator('#menu-fact').uncheck();assert not page.locator('#ts-brush-confirmed').is_checked();page.locator('#menu-fact').check();page.locator('#close-dialog').click()
+    page.locator('#ts-palette [data-ts-brush="1"]').click()
+    assert page.locator('#ts-palette [data-ts-brush="1"]').get_attribute('aria-pressed')=='true'
+    page.reload(wait_until='networkidle')
+    assert page.locator('#ts-panel').is_visible()
+    assert page.locator('#ts-palette [aria-pressed="true"]').count()==0
+    assert page.locator('#ts-palette :focus').count()==0
     page.set_viewport_size({'width':844,'height':390});page.wait_for_function("document.documentElement.classList.contains('landscape-sheet')")
     for monthly in [False,True]:
         if not page.locator('#mobile-menu').is_visible():page.locator('#mobile-menu-toggle').click()
@@ -91,6 +114,7 @@ def run(browser,url):
         page.locator('#mobile-menu-toggle').click();geometry(page);organized_rows(page,monthly,True)
         page.mouse.move(0,0)
         glass_controls(page,monthly)
+        if not monthly: week_grid(page)
         assert page.locator('#ts-body' if monthly else '#table-scroll').bounding_box()['height']>380
         drawer=page.locator('#mobile-menu')
         margin=drawer.evaluate('''e => {

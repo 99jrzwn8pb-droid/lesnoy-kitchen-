@@ -115,7 +115,7 @@ test('weekly import creates drafts once and preserves a confirmed correction', t
 
 test('month-specific profiles survive navigation and reload without altering earlier payroll', t=>{
   const h=harness(t);
-  h.q('#ts-brush-confirmed').checked=true;h.click(h.cell('test-shift','2026-11-03'));
+  h.click('[data-ts-brush="1"]');h.q('#ts-brush-confirmed').checked=true;h.click(h.cell('test-shift','2026-11-03'));
   h.month('2026-12');h.click('[data-rate="test-shift"]');h.submit('#ts-person-form',{name:'Тестовый повар',role:'Повар',type:'shift',rate:'1500'});
   h.q('#ts-brush-confirmed').checked=true;h.click(h.cell('test-shift','2026-12-03'));
   assert.equal(Monthly.totals(h.read(),'test-shift','2026-12').amount,1500);
@@ -217,7 +217,7 @@ test('repeat weekly sync removes a confirmed manually edited transferred cell af
  h.click('#ts-import-week');
  h.click(h.cell('test-shift','2026-11-16'));
  h.submit('#ts-cell-form',{value:'1,5',confirmed:true,note:'Изменено вручную'});
- h.click(h.cell('test-shift','2026-11-18'));
+ h.click('[data-ts-brush="1"]');h.click(h.cell('test-shift','2026-11-18'));
  h.click(h.cell('test-shift','2026-11-18'));
  h.submit('#ts-cell-form',{value:'0,5',confirmed:true,note:'Независимый факт'});
  const reload=harness(t,shared);reload.click('#ts-back');reload.click('#shift-palette [data-brush=""]');
@@ -258,7 +258,7 @@ test('saved transfer can be cancelled by the left arrow after reload and exactly
  h.click('#ts-import-week');
  h.click(h.cell('test-shift','2026-11-16'));
  h.submit('#ts-cell-form',{value:'1,5',confirmed:true,note:'Ручная правка переноса'});
- h.click(h.cell('test-shift','2026-11-18'));
+ h.click('[data-ts-brush="1"]');h.click(h.cell('test-shift','2026-11-18'));
  const reload=harness(t,shared),before=reload.read();
  reload.click('#ts-back');reload.click('#next-week');assert.equal(reload.q('#week-undo-action').disabled,true);
  reload.click('#prev-week');const weekly=shared.get(WEEKLY);assert.match(reload.q('#week-undo-action').title,/сохранённый перенос/);
@@ -277,7 +277,7 @@ test('saved transfer can be cancelled by the left arrow after reload and exactly
 test('graph arrows never undo a transfer past newer timesheet edits or overwrite another tab',t=>{
  const h=harness(t);
  h.click('#ts-import-week');
- h.click(h.cell('test-shift','2026-11-18'));
+ h.click('[data-ts-brush="1"]');h.click(h.cell('test-shift','2026-11-18'));
  h.click('#ts-back');assert.equal(h.q('#week-undo-action').disabled,true);
  h.click('#ts-open');h.click('#ts-undo-action'); // undo the later edit first
  h.click('#ts-back');assert.equal(h.q('#week-undo-action').disabled,false);
@@ -288,7 +288,11 @@ test('graph arrows never undo a transfer past newer timesheet edits or overwrite
 
 
 test('tapping the selected monthly tool again leaves empty cells and saved payroll unchanged',t=>{
- const h=harness(t),before=h.shared.get(MONTHLY);h.click('[data-ts-brush="1"]');assert.equal(h.w.document.querySelector('#ts-palette [aria-pressed="true"]'),null);
+ const h=harness(t),before=h.shared.get(MONTHLY);
+ assert.equal(h.w.document.querySelector('#ts-palette [aria-pressed="true"]'),null);
+ h.click(h.cell('test-shift','2026-11-05'));assert.equal(h.shared.get(MONTHLY),before);
+ h.click('[data-ts-brush="1"]');assert.equal(h.q('[data-ts-brush="1"]').getAttribute('aria-pressed'),'true');
+ h.click('[data-ts-brush="1"]');assert.equal(h.w.document.querySelector('#ts-palette [aria-pressed="true"]'),null);
  h.click(h.cell('test-shift','2026-11-05'));assert.equal(h.shared.get(MONTHLY),before);
  h.click('[data-ts-brush="0.5"]');h.click('[data-ts-brush="0.5"]');assert.equal(h.w.document.querySelector('#ts-palette [aria-pressed="true"]'),null);assert.equal(h.shared.get(MONTHLY),before);
 });
@@ -324,7 +328,7 @@ test('search, date highlight and colored marking use the same rendered app witho
   assert.equal(h.w.document.querySelectorAll('#ts-table tbody [aria-current="date"]').length,0);
   h.month('2026-11');
   h.q('#ts-brush-confirmed').checked=true;
-  const cell=h.cell('test-shift','2026-11-03');h.click(cell);
+  h.click('[data-ts-brush="1"]');const cell=h.cell('test-shift','2026-11-03');h.click(cell);
   const wages=Monthly.monthlyTotal(h.read(),Monthly.employees(h.read(),fixture()),'2026-11');
   h.q('#ts-green-mark').dispatchEvent(new h.w.KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true,cancelable:true}));
   const choices=[...h.w.document.querySelectorAll('#ts-dialog [data-mark-color]')].map(button=>[button.dataset.markColor,button.textContent.trim()]);
@@ -367,7 +371,7 @@ test('the toolbar has no zero brush; a saved zero still renders and can be edite
   const h=harness(t);
   const brushes=[...h.w.document.querySelectorAll('#ts-palette [data-ts-brush]')].map(button=>button.dataset.tsBrush);
   assert.deepEqual(brushes,['1','0.5','1.5','erase']);
-  const cell=h.cell('test-shift','2026-11-03');h.click(cell);
+  h.click('[data-ts-brush="1"]');const cell=h.cell('test-shift','2026-11-03');h.click(cell);
   h.click(cell);h.submit('#ts-cell-form',{value:'0',confirmed:true,note:'Тестовый ноль'});
   assert.equal(h.q(cell).textContent,'0');
   assert.equal(h.read().days['test-shift']['2026-11-03'].value,0);
@@ -402,7 +406,7 @@ test('month confirmation previews future dates and payroll without writing until
 
 test('month confirmation blocks remote edits while open and recalculates a stale preview',t=>{
  const h=harness(t);
- h.q('#ts-brush-confirmed').checked=false;h.click(h.cell('test-shift','2026-11-03'));
+ h.click('[data-ts-brush="1"]');h.q('#ts-brush-confirmed').checked=false;h.click(h.cell('test-shift','2026-11-03'));
  h.click('#ts-confirm');
  const r=h.w.LesnoyTimesheet.applyRemoteShifts(realm(h,[['Тестовый повар','2026-11-04',null,[1,false]]]),false);
  assert.equal(r.state,'busy');
