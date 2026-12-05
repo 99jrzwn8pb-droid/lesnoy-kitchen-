@@ -101,3 +101,199 @@ html.sheet-app:not(.custom-menu-layout) #mobile-menu .week-navigation .week-labe
  html.sheet-app:not(.custom-menu-layout) #schedule-panel .palette .shift-chip{padding-inline:7px;min-height:32px}
  html.sheet-app:not(.custom-menu-layout) #schedule-panel .table-hint{padding-block:3px}
 }
+
+/* Automatic toolbars: shared alignment, no change to saved manual layouts or drawer. */
+html.sheet-app:not(.custom-menu-layout){
+ --toolbar-hit:44px;
+ --toolbar-round:12px;
+ --toolbar-space:6px;
+}
+html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) :is(.week-toolbar,.ts-controls){
+ display:grid;
+ grid-template-columns:minmax(0,1fr) max-content;
+ align-items:center;
+ gap:var(--toolbar-space);
+ padding-block:6px;
+}
+html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) :is(.week-navigation,.ts-navigation){display:contents}
+html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) :is(.week-navigation .week-picker,.ts-navigation .ts-month-picker){
+ grid-column:1/-1;
+ max-width:none;
+ min-width:0;
+ width:100%;
+ padding:2px;
+}
+html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) :is(.week-picker,.ts-month-picker)>.square{
+ flex:0 0 40px;
+ width:40px;
+ height:38px;
+ min-height:38px;
+}
+html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) :is(.week-shortcuts,.ts-month-tools){
+ grid-column:1;
+ display:flex;
+ flex-wrap:nowrap;
+ min-width:0;
+ align-self:center;
+ align-items:center;
+ justify-content:flex-start;
+ margin:0;
+ gap:var(--toolbar-space);
+}
+html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) :is(.week-toolbar,.ts-controls) :is(.week-transfer-actions,.ts-actions){
+ grid-column:2;
+ display:flex;
+ align-self:center;
+ align-items:stretch;
+ justify-content:flex-end;
+ gap:var(--toolbar-space);
+ min-width:0;
+}
+html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) .week-toolbar .week-shortcuts :is(#today,#copy-week,#paste-week){
+ flex:0 0 var(--toolbar-hit);
+ width:var(--toolbar-hit);
+ height:var(--toolbar-hit);
+ min-height:var(--toolbar-hit);
+ padding:8px;
+ border-radius:var(--toolbar-round);
+ align-self:auto;
+}
+html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) :is(.week-toolbar,.ts-controls) :is(#sync-timesheet,#ts-import-week){
+ min-height:var(--toolbar-hit);
+ min-width:84px;
+ height:auto;
+ padding:5px 10px;
+ border-radius:var(--toolbar-round);
+ white-space:nowrap;
+ background:linear-gradient(155deg,#f9fcf8,#e8eee6db);
+ border-color:#879e8b66;
+ color:#284b39;
+}
+html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) :is(.week-toolbar,.ts-controls) :is(#sync-timesheet,#ts-import-week):hover{
+ background:linear-gradient(155deg,#f4fbf1,#dae8d8e8);
+}
+html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) .ts-month-tools #ts-green-mark{
+ margin:0;
+ flex:0 0 var(--toolbar-hit);
+ width:var(--toolbar-hit);
+ height:var(--toolbar-hit);
+ min-height:var(--toolbar-hit);
+ border-radius:var(--toolbar-round);
+}
+html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) .ts-month-tools #ts-addemployee{
+ min-height:var(--toolbar-hit);
+ padding:5px 7px;
+ border-radius:var(--toolbar-round);
+ white-space:nowrap;
+}
+html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) .ts-month-tools .ts-check{
+ padding:0 5px;
+ min-height:var(--toolbar-hit);
+ cursor:pointer;
+}
+html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) :is(.paint-toolbar,.ts-paint){
+ display:grid;
+ gap:var(--toolbar-space);
+ padding-block:6px;
+ align-items:center;
+}
+html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) .paint-toolbar{
+ grid-template-columns:minmax(0,1fr) minmax(0,1.28fr) 88px;
+}
+html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) .ts-paint{
+ grid-template-columns:minmax(0,1fr) 88px;
+}
+html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) .paint-toolbar #shift-palette{
+ grid-column:1/-1;
+ display:flex;
+ flex-wrap:wrap;
+ overflow:visible;
+ width:100%;
+ min-width:0;
+}
+html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) .ts-paint #ts-palette{
+ grid-column:1/-1;
+ display:grid;
+ grid-template-columns:repeat(4,minmax(44px,1fr));
+ overflow:visible;
+ width:100%;
+}
+html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) :is(.paint-toolbar,.ts-paint) :is(.shift-chip,#manage-shifts,#edit-mode,#ts-confirm){
+ min-height:var(--toolbar-hit);
+ border-radius:var(--toolbar-round);
+}
+html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) .paint-toolbar #shift-palette .shift-chip{flex:1 1 auto;justify-content:center;max-width:none}
+html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) #ts-palette .shift-chip{
+ width:100%;
+ inline-size:100%;
+ max-width:none;
+ justify-content:center;
+}
+html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) :is(.paint-toolbar,.ts-paint) .history-pair{
+ width:88px;
+ min-width:88px;
+ max-width:88px;
+ margin:0;
+ justify-self:end;
+}
+html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) :is(.paint-toolbar,.ts-paint) .history-pair .button{min-height:var(--toolbar-hit)}
+html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) .ts-paint #ts-confirm{
+ border-color:#879e8b66;
+ color:#284b39;
+ background:linear-gradient(155deg,#f9fcf8,#e8eee6db);
+}
+
+@media(max-width:365px){
+ html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) .ts-navigation .ts-month-picker{grid-column:1;grid-row:1}
+ html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) .ts-controls .ts-actions{grid-column:2;grid-row:1}
+ html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) .ts-month-tools{grid-column:1/-1;grid-row:2}
+}
+@media(min-width:761px){
+ html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) :is(.week-toolbar,.ts-controls):not(#mobile-menu *){
+  grid-template-columns:minmax(230px,380px) minmax(0,1fr) max-content;
+ }
+ html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) :is(.week-toolbar,.ts-controls):not(#mobile-menu *) :is(.week-picker,.ts-month-picker){
+  grid-column:1;
+ }
+ html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) :is(.week-toolbar,.ts-controls):not(#mobile-menu *) :is(.week-shortcuts,.ts-month-tools){
+  grid-column:2;
+  justify-content:flex-end;
+ }
+ html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) :is(.week-toolbar,.ts-controls):not(#mobile-menu *) :is(.week-transfer-actions,.ts-actions){
+  grid-column:3;
+ }
+ html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) .ts-paint:not(#mobile-menu *){display:flex;flex-wrap:wrap}
+ html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) .ts-paint:not(#mobile-menu *) #ts-palette{width:auto;grid-template-columns:repeat(4,48px)}
+ html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) .ts-paint:not(#mobile-menu *)>.button{width:auto;padding-inline:12px}
+ html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) .ts-paint:not(#mobile-menu *) .history-pair{margin-inline-start:auto}
+}
+
+@media(max-width:455px){
+ html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) .paint-toolbar #shift-palette{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+ }
+}
+html.sheet-app:not(.custom-menu-layout) #mobile-menu .paint-toolbar #shift-palette{
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+}
+@media(min-width:890px){
+ html.sheet-app:not(.custom-menu-layout) main .paint-toolbar:not(#mobile-menu *){display:flex;flex-wrap:wrap}
+ html.sheet-app:not(.custom-menu-layout) main .paint-toolbar:not(#mobile-menu *) #shift-palette{flex:0 1 auto;width:auto}
+ html.sheet-app:not(.custom-menu-layout) main .paint-toolbar:not(#mobile-menu *) #shift-palette .shift-chip{flex:0 0 auto}
+ html.sheet-app:not(.custom-menu-layout) main .paint-toolbar:not(#mobile-menu *)>.button{width:auto;padding-inline:12px}
+ html.sheet-app:not(.custom-menu-layout) main .paint-toolbar:not(#mobile-menu *) .history-pair{margin-inline-start:auto}
+}
+/* The drawer keeps the close button in place: reserve its slot instead of an empty row. */
+html.sheet-app.landscape-sheet:not(.custom-menu-layout) #mobile-menu{
+ padding-block-start:calc(env(safe-area-inset-top) + 7px);
+}
+html.sheet-app.landscape-sheet:not(.custom-menu-layout) #mobile-menu .top-actions{
+ margin-inline-end:48px;
+}
+html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) :is(.paint-toolbar,.ts-paint) .history-pair .button:first-child{
+ border-radius:var(--toolbar-round) 0 0 var(--toolbar-round);
+}
+html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) :is(.paint-toolbar,.ts-paint) .history-pair .button:last-child{
+ border-radius:0 var(--toolbar-round) var(--toolbar-round) 0;
+ border-left:0;
+}

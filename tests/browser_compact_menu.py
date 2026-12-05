@@ -18,6 +18,30 @@ def geometry(page):
         assert page.evaluate("""() => {const r=s=>document.querySelector(s).getBoundingClientRect(),p=r('.week-picker'),a=r('#prev-week'),b=r('#next-week'),d=r('.week-label');return Math.abs(a.left-p.left-(p.right-b.right))<1&&p.right-b.right<=4&&Math.abs(d.left-a.right-(b.left-d.right))<1;}"""), 'Week arrows must sit symmetrically at both pill edges without empty tail'
 
 
+def organized_rows(page, monthly, drawer=False):
+    result = page.evaluate("""({monthly,drawer}) => {
+      const r=s=>document.querySelector(s).getBoundingClientRect();
+      const eq=(a,b)=>Math.abs(a-b)<2;
+      const pair=r(monthly?'#ts-undo':'#undo'), left=r(monthly?'#ts-undo-action':'#week-undo-action'), right=r(monthly?'#ts-redo-action':'#week-redo-action');
+      const brush=r(monthly?'#ts-palette':'#shift-palette'), action=r(monthly?'#ts-confirm':'#edit-mode'), transfer=r(monthly?'#ts-import-week':'#sync-timesheet');
+      const date=r(monthly?'.ts-month-picker':'.week-picker'), tools=r(monthly?'.ts-month-tools':'.week-shortcuts');
+      const bar=r(monthly?'.ts-controls':'.week-toolbar');
+      const narrow=innerWidth<761||drawer, shortMonth=monthly&&innerWidth<=365&&!drawer;
+      const rowFits=[date,tools,transfer].every(x=>x.left>=bar.left-1&&x.right<=bar.right+1);
+      const navigation=shortMonth
+        ? eq(date.top,transfer.top)&&tools.top>=date.bottom-1
+        : narrow ? tools.top>=date.bottom-1&&eq(tools.top,transfer.top) : eq(tools.top,transfer.top)&&date.bottom>tools.top;
+      const close=drawer?r('#mobile-menu-toggle'):null, header=drawer?r('#mobile-menu .top-actions'):null;
+      return {
+        navigation,rowFits, dropdownInDrawer:!drawer||close.left>=header.right-1||close.bottom<=header.top+1,
+        paired: eq(left.right,right.left)&&eq(left.top,right.top)&&eq(left.width,right.width)&&left.width>=43&&left.height>=43,
+        actionRow: eq(action.top,pair.top)&&(!narrow||brush.bottom<=action.top+1),
+        transferReachable:transfer.width>=82&&transfer.height>=43
+      };
+    }""", {'monthly':monthly,'drawer':drawer})
+    assert all(result.values()), result
+
+
 def run(browser,url):
     c=browser.new_context(viewport={'width':390,'height':844},is_mobile=True,has_touch=True);page=c.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.goto(url,wait_until='networkidle')
     # Simulate updating a browser with a user-designed old menu.
@@ -25,7 +49,7 @@ def run(browser,url):
     data=page.evaluate("JSON.stringify([localStorage.getItem(LesnoyCore.STORAGE_KEY),localStorage.getItem(LesnoyTimesheetCore.STORAGE_KEY)])")
     page.reload(wait_until='networkidle');saved=page.evaluate('LesnoyMenuLayout.getSettings()');assert not saved['layouts'];assert saved['previous']['layouts']['coarse-portrait-week']['height']==380
     assert page.evaluate("JSON.stringify([localStorage.getItem(LesnoyCore.STORAGE_KEY),localStorage.getItem(LesnoyTimesheetCore.STORAGE_KEY)])")==data
-    for width in [320,390,590,1440]:
+    for width in [320,360,375,390,590,761,1440]:
         page.set_viewport_size({'width':width,'height':1000 if width>650 else 844})
         for monthly in [False,True]:
             page.locator('#ts-open' if monthly else '#ts-back').click()
@@ -33,6 +57,7 @@ def run(browser,url):
                 for date in ['2026-11-23','2026-11-30','2026-12-28']:
                     page.locator('#week-date').fill(date);page.locator('#week-date').dispatch_event('change');geometry(page)
             else:geometry(page)
+            organized_rows(page,monthly)
             if monthly:
                 for id in ['ts-png','ts-export','ts-backup','ts-restore','ts-csv','ts-brush-confirmed']:assert not page.locator('#'+id).is_visible()
                 page.locator('#data-menu').click();assert page.locator('[data-month-action=ts-export]').is_visible();assert page.locator('#menu-fact').is_checked();page.locator('#menu-fact').uncheck();assert not page.locator('#ts-brush-confirmed').is_checked();page.locator('#menu-fact').check();page.locator('#close-dialog').click()
@@ -40,7 +65,7 @@ def run(browser,url):
     for monthly in [False,True]:
         if not page.locator('#mobile-menu').is_visible():page.locator('#mobile-menu-toggle').click()
         page.locator('#ts-open' if monthly else '#ts-back').click()
-        page.locator('#mobile-menu-toggle').click();geometry(page)
+        page.locator('#mobile-menu-toggle').click();geometry(page);organized_rows(page,monthly,True)
         assert page.locator('#ts-body' if monthly else '#table-scroll').bounding_box()['height']>380
     assert not errors,errors;c.close();return {'browser':browser.browser_type.name,'compact_menu':'passed at 320/390/590/1440 and landscape','old_layout':'archived; table data unchanged'}
 if __name__=='__main__':
