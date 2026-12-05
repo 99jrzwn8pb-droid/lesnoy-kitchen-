@@ -10,7 +10,7 @@
     if (/^\s*[=+@-]/.test(v)) v = "'" + v;
     return '"' + v.replaceAll('"', '""') + '"';
   }
-  function build(C, T, schedule, book, from, through) {
+  function build(C, T, schedule, book, from, through, allTimesheet = false) {
     if (!datePattern.test(from) || !datePattern.test(through) || from > through) throw new Error('Проверь даты.');
     schedule = C.validateState(schedule);
     book = T.validateBook(book);
@@ -27,7 +27,7 @@
     const names = new Map(T.employees(book, schedule).map(p => [p.id, p.name]));
     for (const [id, days] of Object.entries(book.days)) {
       for (const [date, cell] of Object.entries(days)) {
-        if (!inRange(date)) continue;
+        if (!allTimesheet && !inRange(date)) continue;
         if (!names.has(id)) throw new Error('В табеле есть смена без строки сотрудника. Копия не обновлена.');
         rows.push(['Табель', names.get(id), date, cell.value, cell.confirmed ? 'Факт' : 'Черновик']);
       }
@@ -83,6 +83,63 @@
     const read=await request(fetcher,FILE+'?ref=main',token);
     if(!read.ok || ((await read.json()).content||'').replace(/\s/g,'')!==content)throw Error('Не удалось подтвердить запись закрытой копии.');
   }
+
+  const DEVICE='lesnoy:remote-timesheet-device:v1';
+  const LAST='lesnoy:remote-timesheet-result:v1';
+  const UUID=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+  const deviceFile='timesheet-device.json', inbox='timesheet-inbox.json', outbox='timesheet-outbox.json';
+  async function checkRepo(fetcher,token){
+    if(!TOKEN.test(token))throw Error('Нужен ключ GitHub для закрытого хранилища.');
+    const res=await request(fetcher,REPO,token);
+    if(!res.ok)throw Error('Нет доступа к закрытому хранилищу. Проверь ключ GitHub.');
+    const m=await res.json();
+    if(m.id!==REPO_ID||m.private!==true||m.visibility!=='private'||m.archived||m.default_branch!=='main')throw Error('Закрытость хранилища не подтверждена.');
+  }
+  async function getJSON(fetcher,token,path) {
+    const res=await request(fetcher,REPO+'/contents/'+path+'?ref=main',token);
+    if(res.status===404)return null;
+    if(!res.ok)throw Error('Не удалось проверить очередь правок.');
+    const x=await res.json();
+    if(x.path!==path||x.type!=='file'||x.encoding!=='base64'||!x.sha||typeof x.content!=='string'||x.content.length>150000)throw Error('Неверный формат закрытой очереди.');
+    const bytes=Uint8Array.from(atob(x.content.replace(/\s/g,'')),c=>c.charCodeAt(0));
+    return {sha:x.sha,data:JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))};
+  }
+  async function putJSON(fetcher,token,path,data,sha) {
+    const body={branch:'main',message:'Update private timesheet sync state',content:encode(JSON.stringify(data)+'\n')};
+    if(sha)body.sha=sha;
+    const res=await request(fetcher,REPO+'/contents/'+path,token,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    if(!res.ok)throw Error('Не удалось записать состояние правок.');
+  }
+  function isCommand(c,d) {
+    if(c?.v!==1||!UUID.test(c.id)||c.device!==d||!Array.isArray(c.edits)||c.edits.length>500||typeof c.allowFacts!=='boolean')return false;
+    const now=Date.now(), expires=Date.parse(c.expires);
+    return Number.isFinite(expires)&&now<expires&&expires-now<=86400000;
+  }
+  async function remoteStep(win,storage,fetcher,token,d) {
+    if(!UUID.test(d)||typeof win.LesnoyTimesheet?.applyRemoteShifts!=='function')return null;
+    await checkRepo(fetcher,token);
+    if(storage.getItem(DEVICE)!==d)return null;
+    const registered=await getJSON(fetcher,token,deviceFile);
+    if(!registered)await putJSON(fetcher,token,deviceFile,{v:1,device:d},null);
+    else if(registered.data?.v!==1||registered.data?.device!==d)throw Error('Правки подключены в другом браузере. Здесь смены не менялись.');
+    const command=(await getJSON(fetcher,token,inbox))?.data;
+    if(!isCommand(command,d)||storage.getItem(DEVICE)!==d||win.document.visibilityState!=='visible')return null;
+    const remote=await getJSON(fetcher,token,outbox);
+    if(remote?.data?.id===command.id)return null;
+    if(storage.getItem(DEVICE)!==d||win.document.visibilityState!=='visible'||!isCommand(command,d))return null;
+    let last=null;
+    try{last=JSON.parse(storage.getItem(LAST));}catch(_){}
+    if(last?.id===command.id&&last?.device===d)return {last,sha:remote?.sha};
+    let result;
+    try{result=win.LesnoyTimesheet.applyRemoteShifts(command.edits,command.allowFacts);}
+    catch(e){result={state:'rejected',reason:['invalid','employee','duplicate','conflict','fact','note'].includes(e.message)?e.message:'save'};}
+    if(result.state==='busy')return null;
+    last={v:1,id:command.id,device:d,state:result.state,changed:result.changed??0,at:new Date().toISOString()};
+    if(result.reason)last.reason=result.reason;
+    storage.setItem(LAST,JSON.stringify(last));
+    return {last,sha:remote?.sha};
+  }
+
   function mount(win){
     const doc=win.document,C=win.LesnoyCore,T=win.LesnoyTimesheetCore,P=win.LesnoyShiftSnapshot;
     if(!C||!T||!P||!doc.getElementById('data-menu'))return;
@@ -90,10 +147,10 @@
     const button=doc.createElement('button');button.type='button';button.className='button subtle';button.textContent='Синхронизация смен';
     doc.getElementById('data-menu').insertAdjacentElement('afterend',button);
     const dialog=doc.createElement('dialog');
-    dialog.innerHTML='<form class="form-grid"><h2>Закрытая синхронизация смен</h2><p>Копия графика и табеля за прошлый, текущий и следующий месяц. Сохраняются только имена, даты, смены и статус. Телефоны, ставки, выплаты и заметки остаются на устройстве. GitHub сохраняет историю версий копии.</p><label>Ключ GitHub для закрытого хранилища<input name="key" type="password" maxlength="400" autocomplete="off"></label><p>Включай только на iPhone, где ведёшь рабочий график. Ключ останется в этом браузере. Никому его не пересылай.</p><p role="status" aria-live="polite"></p><div class="form-actions"><button type="submit">Подключить</button> <button type="button" data-sync-stop>Отключить</button> <button type="button" data-sync-close>Закрыть</button></div></form>';
+    dialog.innerHTML='<form class="form-grid"><h2>Закрытая синхронизация смен</h2><p>Копия графика и табеля за прошлый, текущий и следующий месяц. Сохраняются только имена, даты, смены и статус. Телефоны, ставки, выплаты и заметки остаются на устройстве. GitHub сохраняет историю версий копии.</p><label>Ключ GitHub для закрытого хранилища<input name="key" type="password" maxlength="400" autocomplete="off"></label><p>Включай только на iPhone, где ведёшь рабочий график. Ключ останется в этом браузере. Никому его не пересылай.</p><p role="status" aria-live="polite"></p><p><label><input type="checkbox" name="remote"> Разрешить правки табеля из чата на этом iPhone</label></p><p>Пока переключатель включён, этот браузер принимает точечные правки из закрытого хранилища. Ставки, выплаты и заметки не передаются. Правки подтягиваются, когда сайт открыт.</p><div class="form-actions"><button type="submit">Подключить</button> <button type="button" data-sync-stop>Отключить</button> <button type="button" data-sync-close>Закрыть</button></div></form>';
     doc.body.append(dialog);
     const form=dialog.querySelector('form'),status=form.querySelector('[role=status]'),input=form.elements.key,submit=form.querySelector('[type=submit]');
-    let running=false,last='',observed='',badKey=false,lastIssue='';
+    const remoteToggle=form.elements.remote;let running=false,last='',observed='',badKey=false,lastIssue='',lastPoll=0;
     function show(message){lastIssue=message;status.textContent=message;button.title=message;}
     function getToken(){try{return storage.getItem(KEY)||'';}catch(_){return '';}}
     function loaded(){
@@ -105,16 +162,19 @@
       if(!token||running||(!connect&&badKey))return;
       running=true;submit.disabled=true;
       try{
+        const fetcher=win.fetch.bind(win),device=storage.getItem(DEVICE);let receipt=null,remoteIssue='';
+        if(!connect&&device&&doc.visibilityState==='visible'&&Date.now()-lastPoll>=30000){lastPoll=Date.now();try{receipt=await remoteStep(win,storage,fetcher,token,device);}catch(e){remoteIssue=e.message;show(remoteIssue);}}
         const [a,b]=loaded();
         const now=new Date(),month=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0');
         const prev=T.addMonths(month,-1),next=T.addMonths(month,1);
-        const stamp=month+'\n'+a+'\n'+b;
-        if(!connect && stamp===observed)return;
-        const {count,csv}=P.build(C,T,JSON.parse(a),JSON.parse(b),prev+'-01',T.dateOf(next,T.dayCount(next)));
+        const stamp=month+'\n'+a+'\n'+b+'\n'+(device||'');
+        if(!connect && !receipt && stamp===observed)return;
+        const {count,csv}=P.build(C,T,JSON.parse(a),JSON.parse(b),prev+'-01',T.dateOf(next,T.dayCount(next)),!!device);
         if(!count)throw Error('Нет смен за выбранный период. Закрытая копия не перезаписана.');
-        if(connect||csv!==last)await store(win.fetch.bind(win),token,csv);
+        if(connect||csv!==last||receipt?.last.changed)await store(fetcher,token,csv);
+        if(receipt)await putJSON(fetcher,token,outbox,receipt.last,receipt.sha);
         if(connect)storage.setItem(KEY,token);
-        observed=stamp;last=csv;badKey=false;show('Последняя синхронизация: '+new Date().toLocaleString('ru-RU'));
+        observed=stamp;last=csv;badKey=false;show(remoteIssue||'Последняя синхронизация: '+new Date().toLocaleString('ru-RU'));
       }catch(e){
         const msg=e.name==='AbortError'||e.name==='TimeoutError'||e.name==='TypeError'?'Нет связи с GitHub. Локальные смены не затронуты.':e.message;
         badKey=msg.startsWith('Нет доступа');
@@ -122,14 +182,21 @@
       }finally{running=false;submit.disabled=false;}
     }
     form.onsubmit=e=>{e.preventDefault();const token=input.value.trim();input.value='';show('Проверяю закрытое хранилище…');sync(token,true);};
-    form.querySelector('[data-sync-stop]').onclick=()=>{if(running)return;storage.removeItem(KEY);last='';observed='';badKey=false;show('Синхронизация отключена. Ранее сохранённая копия остаётся в закрытом хранилище.');};
+    form.querySelector('[data-sync-stop]').onclick=()=>{if(running)return;storage.removeItem(KEY);storage.removeItem(DEVICE);remoteToggle.checked=false;last='';observed='';badKey=false;show('Синхронизация отключена. Ранее сохранённая копия остаётся в закрытом хранилище.');};
     form.querySelector('[data-sync-close]').onclick=()=>{input.value='';dialog.close();};
-    button.onclick=()=>{status.textContent=lastIssue||(getToken()?'Синхронизация подключена.':'Синхронизация выключена.');dialog.showModal();};
+    remoteToggle.onchange=()=>{
+      if(remoteToggle.checked){
+        if(!getToken()){remoteToggle.checked=false;show('Сначала подключи закрытую синхронизацию смен.');return;}
+        if(!storage.getItem(DEVICE))storage.setItem(DEVICE,win.crypto.randomUUID());
+      }else storage.removeItem(DEVICE);
+      lastPoll=0;observed='';run();
+    };
+    button.onclick=()=>{remoteToggle.checked=!!storage.getItem(DEVICE);status.textContent=lastIssue||(getToken()?'Синхронизация подключена.':'Синхронизация выключена.');dialog.showModal();};
     const run=()=>sync(getToken());
     win.addEventListener('online',run);
     doc.addEventListener('visibilitychange',run);
     win.setInterval(run,5000);
     run();
   }
-  return {store,mount};
+  return {store,mount,isCommand,remoteStep};
 });

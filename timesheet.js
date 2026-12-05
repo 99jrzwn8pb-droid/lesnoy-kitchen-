@@ -170,7 +170,45 @@ window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.return
 window.addEventListener('storage',e=>{if(e.key===T.STORAGE_KEY||e.key===null){external=true;warning='Табель изменён в другой вкладке. Редактирование приостановлено, чтобы не перезаписать изменения.';if(active)render();}});
 if(!loaded.error){const repaired=T.mergeImportedDuplicates(book,schedule());if(JSON.stringify(repaired)!==JSON.stringify(book)){book=repaired;persist();}}
 updateTransferControls();
-window.LesnoyTimesheet={getBook:()=>T.validateBook(book),getMonth:()=>month,open,close,importData,importFile};
+
+/* Private remote edits: compare selected cells before assigning any changes. */
+function applyRemoteShifts(edits, allowFacts) {
+ if(!storage||dirty||external||loaded.error||dialog.open) return {state:'busy'};
+ if(!Array.isArray(edits)||edits.length>500||typeof allowFacts!=='boolean')throw Error('invalid');
+ const latest=T.load(storage);
+ if(latest.error||latest.recovered||JSON.stringify(latest.book)!==JSON.stringify(T.validateBook(book)))return {state:'busy'};
+ const before=T.validateBook(book), next=T.validateBook(book), roster=people(), found=new Set();
+ const valid=x=>x===null||(Array.isArray(x)&&x.length===2&&Number.isFinite(x[0])&&x[0]>=0&&x[0]<=3&&typeof x[1]==='boolean');
+ let changed=0;
+ for(const e of edits){
+  if(!Array.isArray(e)||e.length!==4)throw Error('invalid');
+  const [name,date,expected,wanted]=e;
+  if(typeof name!=='string'||!valid(expected)||!valid(wanted))throw Error('invalid');
+  T.parseDate(date);
+  const hits=roster.filter(p=>p.name===name);
+  if(hits.length!==1)throw Error('employee');
+  const id=hits[0].id,key=id+'|'+date;
+  if(found.has(key))throw Error('duplicate');
+  found.add(key);
+  const old=cell(id,date), oldState=old?[old.value,old.confirmed]:null;
+  if(JSON.stringify(oldState)!==JSON.stringify(expected))throw Error('conflict');
+  if(JSON.stringify(oldState)===JSON.stringify(wanted))continue;
+  if(!allowFacts&&(old?.confirmed||wanted?.[1]))throw Error('fact');
+  if(wanted===null&&old?.note)throw Error('note');
+  const row=next.days[id]||={};
+  if(wanted===null){delete row[date];if(next.scheduleSources[id])delete next.scheduleSources[id][date];}
+  else row[date]={value:wanted[0],confirmed:wanted[1],note:old?.note||''};
+  changed++;
+ }
+ if(changed){
+  book=T.save(storage,next);
+  history.push(before);if(history.length>20)history.shift();
+  try{render();toast('Табель обновлён из чата: '+changed);}catch(_){/* Saved even if rendering failed. */}
+ }
+ return {state:'applied',changed};
+}
+
+window.LesnoyTimesheet={applyRemoteShifts,getBook:()=>T.validateBook(book),getMonth:()=>month,open,close,importData,importFile};
 
 /* Scoped draft transfers do not replace the month or modify roster/payroll. */
 function resolveDraftPatch(payload){
