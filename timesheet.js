@@ -272,7 +272,7 @@ window.addEventListener('hashchange',openDraftPatch);
 openDraftPatch();
 
 /* Private, device-local weekday templates; no names or rules in the public code. */
-const recurringDraftKey='lesnoy.timesheet.recurringDraft.v1';
+const recurringDraftKey='lesnoy.timesheet.recurringDraft.v1',recurringPrefix='#timesheet-recurring-v1=';
 function parseRecurringDraft(value){
  if(!value||!Array.isArray(value.r)||value.r.length<1||value.r.length>30||typeof value.from!=='string')throw Error('Неверные правила автозаполнения.');
  T.checkMonth(value.from);
@@ -323,15 +323,30 @@ function mergeEarlierRecurring(before,cfg){
  if(cfg.from>=before.from)return null;
  return {...cfg,done:before.done};
 }
+function recurringSetup(message=''){
+ let status='Автозаполнение пока не включено на этом устройстве.';
+ try{const current=loadRecurringDraft();if(current)status='Автозаполнение включено с '+monthName(current.from)+'.';}catch(e){status=e.message;}
+ modal('Автозаполнение табеля','<p>'+esc(status)+'</p>'+(message?'<p role="alert">'+esc(message)+'</p>':'')+'<form id="ts-recurring-form"><label>Код из чата или ссылка<textarea id="ts-recurring-code" rows="3" maxlength="16200" autocapitalize="off" spellcheck="false" style="width:100%;margin-top:8px"></textarea></label><div class="form-actions"><button type="button" class="button" data-ts-close>Закрыть</button><button type="submit" class="button primary">Проверить</button></div></form>',body=>{
+  body.querySelector('#ts-recurring-form').onsubmit=e=>{
+   e.preventDefault();
+   const value=body.querySelector('#ts-recurring-code').value.trim(), pos=value.indexOf(recurringPrefix);
+   previewRecurringDraft(pos<0?value:value.slice(pos+recurringPrefix.length));
+  };
+ });
+}
 function openRecurringDraft(){
- const prefix='#timesheet-recurring-v1=';if(!location.hash.startsWith(prefix))return;
- const encoded=location.hash.slice(prefix.length);
+ if(!location.hash.startsWith(recurringPrefix))return;
+ const encoded=location.hash.slice(recurringPrefix.length);
  window.history.replaceState(window.history.state,'',location.pathname+location.search);
+ previewRecurringDraft(encoded);
+}
+function previewRecurringDraft(encoded){
  try{
-  if(!/^[A-Za-z0-9_-]{1,16000}$/.test(encoded)||!storage||dirty||external||loaded.error)throw Error('Не удалось открыть правила автозаполнения.');
-  const bytes=Uint8Array.from(atob(encoded.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
-  const cfg=parseRecurringDraft(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes)));
-  const before=loadRecurringDraft(), merged=mergeEarlierRecurring(before,cfg);if(!merged){toast('На этом устройстве правила уже действуют с '+monthName(before.from)+'.');return;}
+   if(!/^[A-Za-z0-9_-]{1,16000}$/.test(encoded))throw Error('Вставьте код целиком или ссылку с кодом.');
+   if(!storage||dirty||external||loaded.error)throw Error('Не удалось прочитать текущее состояние табеля. Обновите страницу и повторите.');
+   const bytes=Uint8Array.from(atob(encoded.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+   const cfg=parseRecurringDraft(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes)));
+  const before=loadRecurringDraft(), merged=mergeEarlierRecurring(before,cfg);if(!merged){recurringSetup();return;}
   const count=merged.done.includes(cfg.from)?0:recurringDraftPlan(cfg,cfg.from).length;
   const weekdays=['Вс','Пн','Вт','Ср','Чт','Пт','Сб'];
   const list=cfg.r.map(([n,d])=>'<li>'+esc(n)+': '+esc(d.map(i=>weekdays[i]).join(', '))+'</li>').join('');
@@ -342,11 +357,12 @@ function openRecurringDraft(){
      recurringDraftPlan(cfg,cfg.from);
      storage.setItem(recurringDraftKey,JSON.stringify(merged));
      closeDialog();fillRecurringDraft(cfg.from);open();
-    }catch(e){closeDialog();toast(e.message);}
+    }catch(e){recurringSetup(e.message||'Автозаполнение не выполнено.');}
    };
   });
- }catch(e){toast(e.message||'Не удалось открыть правила.');}
+ }catch(e){recurringSetup(e.message||'Не удалось открыть правила.');}
 }
+$('ts-recurring-menu').onclick=()=>recurringSetup();
 window.addEventListener('hashchange',openRecurringDraft);
 openRecurringDraft();
 restoreView();
