@@ -33,6 +33,8 @@
   let brush = null;
   let editMode = false;
   const history = [], future = [];
+  let historyOrder = 0;
+  const nextHistoryOrder = () => ++historyOrder;
   let dirty = false;
   let externalChange = false;
   let exportURL;
@@ -96,7 +98,8 @@
       state = C.validateState(next);
     } catch (error) { toast(error.message); return false; }
     if (remember && contentChanged(before,state)) {
-      history.push(before); if (history.length > 20) history.shift(); future.length = 0;
+      history.push({snapshot:before,order:nextHistoryOrder()}); if (history.length > 20) history.shift(); future.length = 0;
+      window.LesnoyTimesheet?.clearTransferRedo?.();
     }
     const saved = persist(); render();
     if (!saved) toast('Изменения применены, но не сохранены. Скачайте JSON.');
@@ -152,8 +155,7 @@
     if (brush !== null && brush !== '' && !choices.some((s) => s.id === brush)) brush = null;
     $('week-range').textContent = rangeLabel(); $('week-number').textContent = ' / ' + String(weekNumber(state.selectedWeek)).padStart(2,'0');
     $('week-date').value = state.selectedWeek;
-    $('week-undo-action').disabled = !history.length || externalChange;
-    $('week-redo-action').disabled = !future.length || externalChange;
+    updateHistoryControls();
     $('edit-mode').setAttribute('aria-pressed',String(editMode));
     $('mode-hint').textContent = editMode ? 'Нажмите ячейку и задайте время смены' : brush === null ? 'Выберите смену сверху. Нажатие на пустое место снимает выбор' : brush === '' ? 'Нажимайте смены, которые нужно удалить' : 'Нажмите заполненную ячейку, чтобы изменить или удалить смену';
     $('shift-palette').innerHTML = ordinaryShifts().map((s,i) => `<button class="shift-chip" data-brush="${esc(s.id)}" aria-pressed="${brush === s.id}" style="--shift-color:${s.color}" title="${esc(s.label)} · клавиша ${i+1}"><i></i>${esc(s.label)}</button>`).join('') + `<button class="shift-chip" data-brush="" aria-pressed="${brush === ''}" title="Удалять смены нажатием на ячейку"><span class="erase-icon" aria-hidden="true">⌫</span> Удалить смену</button><button id="revision-picker" class="shift-chip" aria-pressed="${/^ревизия/i.test(shiftById(brush)?.label || '')}" title="Выбрать утреннюю или ночную ревизию">Ревизия ▾</button>`;
@@ -323,14 +325,30 @@
       updateSummary();
     });
   }
-  function navigateHistory(from,to,message) {
-    if (!from.length || externalChange) return;
-    to.push(state);
-    state = {...from.pop(),selectedWeek:state.selectedWeek,updatedAt:new Date().toISOString()};
+  function historyChoice(direction) {
+    if (externalChange) return null;
+    const local = (direction==='undo'?history:future).at(-1);
+    const transfer = window.LesnoyTimesheet?.transferHistoryChoice?.(direction);
+    if (transfer && (!local || transfer.order>local.order)) return transfer;
+    return local ? {local:true} : null;
+  }
+  function updateHistoryControls() {
+    for (const direction of ['undo','redo']) {
+      const button=$('week-'+direction+'-action'),choice=historyChoice(direction);
+      const label=choice?.label||(direction==='undo'?'Отменить действие':'Вернуть действие');
+      button.disabled=!choice;button.title=label;button.setAttribute('aria-label',label);
+    }
+  }
+  function navigateHistory(direction,from,to,message) {
+    const choice=historyChoice(direction);
+    if (!choice) return;
+    if (!choice.local) {window.LesnoyTimesheet.runTransferHistory(direction);return;}
+    to.push({snapshot:state,order:nextHistoryOrder()});
+    state = {...from.pop().snapshot,selectedWeek:state.selectedWeek,updatedAt:new Date().toISOString()};
     const saved = persist(); render(); toast(message + (saved ? '' : '. Не сохранено — скачайте JSON.'));
   }
-  function undo(){ navigateHistory(history,future,'Последнее изменение отменено'); }
-  function redo(){ navigateHistory(future,history,'Изменение графика возвращено'); }
+  function undo(){ navigateHistory('undo',history,future,'Последнее изменение отменено'); }
+  function redo(){ navigateHistory('redo',future,history,'Изменение графика возвращено'); }
   function download(blob,filename) {
     const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href=url; a.download=filename;
     document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url),60000);
@@ -683,7 +701,7 @@
   installShortcutHelp('today','Открыть текущую неделю.');
   installShortcutHelp('copy-week','Скопировать смены открытой недели в буфер обмена.');
   installShortcutHelp('paste-week','Вставить скопированные смены в открытую неделю.');
-  window.LesnoySchedule = { getState: () => C.validateState(state), refresh: () => scheduleViewport?.refresh(), revealEmployee: button => scheduleViewport ? scheduleViewport.reveal(button) : button.scrollIntoView({block:'nearest',inline:'nearest'}) };
+  window.LesnoySchedule = { nextHistoryOrder, updateHistoryControls, clearHistoryRedo:()=>{future.length=0;updateHistoryControls();}, getState: () => C.validateState(state), refresh: () => scheduleViewport?.refresh(), revealEmployee: button => scheduleViewport ? scheduleViewport.reveal(button) : button.scrollIntoView({block:'nearest',inline:'nearest'}) };
   render();
   initScheduleViewport();
   if (loaded.error) {

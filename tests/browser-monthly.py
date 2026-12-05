@@ -209,6 +209,7 @@ def transfer_and_hold_checks(page):
     page.locator('#ts-cell-form [name=note]').fill('Ручная правка переноса')
     submit(page,'#ts-cell-form')
     page.reload(wait_until='networkidle')
+    page.locator('#ts-back').click()
     page.locator('#shift-palette [data-brush=""]').click()
     page.locator(day).click()
     assert page.evaluate("LesnoyTimesheet.getBook().days['demo-a']['2026-11-16'].value") == 1.5
@@ -220,9 +221,9 @@ def transfer_and_hold_checks(page):
     page.locator(day).click()
     page.locator('#sync-timesheet').click()
     weekly=page.evaluate('JSON.stringify(LesnoySchedule.getState().weeks)')
-    page.once('dialog',lambda d:d.accept())
-    page.locator('#cancel-timesheet-transfer').click()
-    assert page.locator('#cancel-timesheet-transfer').is_disabled()
+    assert page.locator('#cancel-timesheet-transfer, #ts-cancel-week').count() == 0
+    page.locator('#week-undo-action').click()
+    assert page.locator('#week-redo-action').is_enabled()
     assert page.evaluate("!LesnoyTimesheet.getBook().days['demo-a']['2026-11-16']")
     assert page.evaluate("LesnoyTimesheet.getBook().days['demo-a']['2026-11-01'].value") == .5
     assert page.evaluate('JSON.stringify(LesnoySchedule.getState().weeks)') == weekly
@@ -243,10 +244,10 @@ def transfer_and_hold_checks(page):
 
 def toolbar_layout_checks(page):
     assert page.evaluate("""() => {
-      const r=k=>document.querySelector(k).getBoundingClientRect(),a=r('#sync-timesheet'),b=r('#cancel-timesheet-transfer'),nav=r('.week-navigation'),bar=r('.week-toolbar'),label=r('.week-label');
+      const r=k=>document.querySelector(k).getBoundingClientRect(),a=r('#sync-timesheet'),nav=r('.week-navigation'),bar=r('.week-toolbar'),label=r('.week-label');
       const prev=r('#prev-week'),next=r('#next-week');
-      return Math.abs((label.left-prev.right)-(next.left-label.right))<1 && Math.abs(prev.width-next.width)<1 && Math.abs(prev.top-next.top)<1 && Math.abs(r('.week-shortcuts').right-nav.right)<1 && Math.abs(a.left-b.left)<1 && Math.abs(a.right-b.right)<1 && a.bottom<=b.top && nav.right<a.left && label.width>=110 && a.right<=bar.right && b.bottom<=bar.bottom;
-    }"""), 'Transfer buttons stack on the right; week picker and arrows have room'
+      return Math.abs((label.left-prev.right)-(next.left-label.right))<1 && Math.abs(prev.width-next.width)<1 && Math.abs(prev.top-next.top)<1 && Math.abs(r('.week-shortcuts').right-nav.right)<1 && nav.right<a.left && label.width>=110 && a.right<=bar.right && a.bottom<=bar.bottom;
+    }"""), 'Transfer button is on the right; week picker and arrows have room'
 
 
 def shortcut_help_checks(page):
@@ -331,10 +332,9 @@ def landscape_function_checks(page):
     page.locator('#interval-form button[type=submit]').click()
     menu_click(page,'#week-undo-action')
     page.locator('#sync-timesheet').click()
-    assert not page.locator('#cancel-timesheet-transfer').is_disabled()
-    page.once('dialog',lambda d:d.accept())
-    page.locator('#cancel-timesheet-transfer').click()
-    assert page.locator('#cancel-timesheet-transfer').is_disabled()
+    assert page.locator('#week-undo-action').is_enabled()
+    page.locator('#week-undo-action').click()
+    assert page.locator('#week-redo-action').is_enabled()
     page.locator('#zoom-in').click()
     close_mobile_menu(page)
     before=page.locator('#schedule-surface').get_attribute('style')

@@ -33,12 +33,15 @@ function status(){
  if(warning){box.append(document.createTextNode(warning+' '));const b=document.createElement('button');b.className='button small';b.textContent='Скачать JSON';b.onclick=backupJSON;box.append(b);if(external){const r=document.createElement('button');r.className='button small';r.textContent='Загрузить другую вкладку';r.onclick=()=>location.reload();box.append(r);}}
 }
 function persist(){try{if(external)throw Error('Табель изменён в другой вкладке. Загрузите свежие данные.');book=T.save(storage,book);dirty=false;warning='';status();return true;}catch(error){dirty=true;warning=error.message+' Изменения остаются на странице. Скачайте JSON перед закрытием.';status();return false;}}
-function rememberChange(before){history.push(before);if(history.length>20)history.shift();future.length=0;}
-function commit(change,message,remember=true){
+let fallbackOrder=0;
+const nextHistoryOrder=()=>window.LesnoySchedule?.nextHistoryOrder?.()??++fallbackOrder;
+function pushHistory(stack,entry){stack.push(entry);if(stack.length>20)stack.shift();}
+function rememberChange(before,week=null){pushHistory(history,{snapshot:before,order:nextHistoryOrder(),week});future.length=0;if(week)window.LesnoySchedule?.clearHistoryRedo?.();}
+function commit(change,message,remember=true,week=null){
  if(external){toast('Редактирование приостановлено: загрузите изменения из другой вкладки.');return false;}
  const before=T.validateBook(book),next=T.validateBook(book);
  try{change(next);book=T.validateBook(next);}catch(error){toast(error.message);return false;}
- if(remember&&JSON.stringify(before)!==JSON.stringify(book))rememberChange(before);
+ if(remember&&JSON.stringify(before)!==JSON.stringify(book))rememberChange(before,week);
  const saved=persist();render();if(message)toast(message+(saved?'':' Не сохранено — скачайте JSON.'));return true;
 }
 function closeDialog(){exportSequence++;dialog.close();}
@@ -61,7 +64,7 @@ function render(){
  const empty=list.length?'':'<tr><td colspan="'+(count+5)+'" class="ts-empty"><strong>Загрузите свой табель Excel</strong><p>Сотрудники, должности, смены и ставки сохранятся только в этом браузере.</p><button class="button primary" data-ts-import>Импорт Excel / JSON</button> <button class="button" data-ts-add>Добавить сотрудника</button></td></tr>';
  $('ts-table').innerHTML='<colgroup>'+cols+'</colgroup>'+head+'<tbody>'+rows+empty+'</tbody><tfoot><tr class="ts-repeat"><th colspan="2"></th>'+dates+'<th colspan="3"></th></tr><tr><th colspan="2">ФОТ за '+esc(monthName(month))+'</th>'+weekdays+'<th colspan="2">Итого</th><th class="ts-grand-total">'+num(T.monthlyTotal(book,list,month))+'</th></tr></tfoot>';
  markButton.setAttribute('aria-pressed',String(brush==='green-mark'));markButton.style.setProperty('--ts-mark-color','#'+T.MARK_COLORS[markChoice]);markButton.setAttribute('aria-label','Цветная отметка: '+marks[markChoice]);markButton.title='Пометить смену. Коснитесь дважды или нажмите ↓, чтобы выбрать цвет.';$('ts-month').value=month;$('ts-month-label').textContent=monthName(month);$('ts-palette').innerHTML=['1','0.5','1.5','erase'].map(v=>'<button class="shift-chip" data-ts-brush="'+v+'" aria-pressed="'+(brush===v)+'"'+(v==='erase'?' aria-label="Удалить смену" title="Удалить смену"':'')+'>'+(v==='erase'?'<span class="erase-icon" aria-hidden="true">⌫</span>':v.replace('.',','))+'</button>').join('');
- $('ts-undo-action').disabled=!history.length||external;$('ts-redo-action').disabled=!future.length||external;updateTransferControls();status();if(active)initView();view?.refresh();
+ updateHistoryControls();status();if(active)initView();view?.refresh();
 }
 function initView(){if(view||!window.LesnoyTimesheetViewport)return;view=window.LesnoyTimesheetViewport.create({viewport:$('ts-body'),surface:$('ts-surface'),content:$('ts-table'),frozenWidth:335,headerHeight:()=>$('ts-table').tHead.offsetHeight,onScale:s=>$('ts-zoom-level').textContent=s.percent+'%'});}
 const viewKey='lesnoy:visible-section:v1';
@@ -105,31 +108,57 @@ function editPay(id){
  const person=people().find(p=>p.id===id);if(!person)return;const total=T.totals(book,id,month);
  modal('Выплата · '+person.name,'<form id="ts-pay-form" class="form-grid"><p class="dialog-note">Автоматический расчёт: '+money(total.automaticAmount)+'. Пустое поле возвращает автоматический расчёт.</p><label class="field">Ручная выплата за месяц<input name="amount" inputmode="decimal" value="'+esc(total.override===undefined?'':total.override)+'"></label>'+actions()+'</form>',body=>{const f=body.querySelector('form');f.onsubmit=e=>{e.preventDefault();const raw=f.elements.amount.value.trim(),amount=Number(raw.replace(',','.'));if(raw&&(!Number.isFinite(amount)||amount<0||amount>10000000))return formError(f,Error('Введите сумму от 0 до 10 000 000.'));if(commit(next=>{const row=next.overrides[id]||={};if(raw)row[month]=amount;else delete row[month];},'Выплата сохранена'))closeDialog();};});
 }
-function navigateHistory(from,to,message){
- if(!from.length||external)return;
- to.push(book);book=from.pop();month=book.selectedMonth;
+function historicTransferAvailable(){
+ if(history.length||future.length||external)return false;
+ try{const current=schedule();return T.weekTransferEntries(book,current,current.selectedWeek).length>0;}catch(_){return false;}
+}
+function transferHistoryChoice(direction){
+ if(external)return null;
+ const entry=(direction==='undo'?history:future).at(-1);
+ if(entry?.week)return{order:entry.order,label:direction==='undo'?'Отменить перенос недели':'Вернуть перенос недели'};
+ if(direction==='undo'&&historicTransferAvailable())return{order:-1,label:'Отменить сохранённый перенос открытой недели'};
+ return null;
+}
+function updateHistoryControls(){
+ for(const direction of ['undo','redo']){
+  const button=$('ts-'+direction+'-action'),entry=(direction==='undo'?history:future).at(-1),transfer=transferHistoryChoice(direction);
+  const label=transfer?.label||(direction==='undo'?'Отменить действие':'Вернуть действие');
+  button.disabled=external||(!entry&&!transfer);button.title=label;button.setAttribute('aria-label',label);
+ }
+ window.LesnoySchedule?.updateHistoryControls?.();
+}
+function navigateHistory(direction){
+ if(external)return;
+ const [from,to]=direction==='undo'?[history,future]:[future,history];
+ if(!from.length){if(direction==='undo'&&historicTransferAvailable())cancelOpenWeekTransfer();return;}
+ const entry=from.pop();
+ pushHistory(to,{snapshot:book,order:nextHistoryOrder(),week:entry.week});
+ book=entry.snapshot;month=book.selectedMonth;
+ const message=entry.week?(direction==='undo'?'Перенос недели отменён':'Перенос недели возвращён'):(direction==='undo'?'Изменение табеля отменено':'Изменение табеля возвращено');
  const saved=persist();render();toast(message+(saved?'':' Не сохранено — скачайте JSON.'));
 }
-function undo(){navigateHistory(history,future,'Изменение табеля отменено');}
-function redo(){navigateHistory(future,history,'Изменение табеля возвращено');}
+function undo(){navigateHistory('undo');}
+function redo(){navigateHistory('redo');}
 function syncOpenWeek(){
  try{
   const current=schedule(),week=current.selectedWeek,result=T.importWeek(book,current,week);
   if(!result.changes.length){toast('Изменений нет: табель уже соответствует переносу недели.');return;}
-  if(commit(next=>{Object.assign(next,result.book);next.selectedMonth=week.slice(0,7);},'Перенесено черновиков: '+result.added+' · Удалено смен: '+result.removed)){month=week.slice(0,7);render();}
+  if(commit(next=>{Object.assign(next,result.book);next.selectedMonth=week.slice(0,7);},'Перенесено черновиков: '+result.added+' · Удалено смен: '+result.removed,true,week)){month=week.slice(0,7);render();}
  }catch(error){toast('Не удалось перенести неделю: '+error.message);}
-}
-function updateTransferControls(){
- try{const current=schedule(),disabled=external||!T.weekTransferEntries(book,current,current.selectedWeek).length;
-  $('cancel-timesheet-transfer').disabled=disabled;$('ts-cancel-week').disabled=disabled;
- }catch(_){$('cancel-timesheet-transfer').disabled=true;$('ts-cancel-week').disabled=true;}
 }
 function cancelOpenWeekTransfer(){
  try{const current=schedule(),week=current.selectedWeek,result=T.cancelWeekTransfer(book,current,week);
   if(!result.changed){toast('Для этой недели нет переносов, которые можно отменить.');return;}
   const dates=C.weekDates(week),range=dates[0].split('-').reverse().join('.')+' — '+dates[6].split('-').reverse().join('.');
   if(!confirm('Отменить все переносы недели '+range+'? Из табеля будут удалены все перенесённые смены этой недели, включая изменённые и подтверждённые. Отдельно внесённые смены сохранятся.'))return;
-  commit(next=>Object.assign(next,result.book),'Все переносы недели отменены · Удалено смен: '+result.removed);
+  const before=T.validateBook(book),latest=T.load(storage);
+  if(latest.error||JSON.stringify(latest.book)!==JSON.stringify(before)){
+   toast('Табель изменился или не сохранён. Проверьте данные перед отменой переноса.');return;
+  }
+  // A saved transfer without session history starts in the undone state; redo restores the exact cells.
+  if(commit(next=>Object.assign(next,result.book),'Все переносы недели отменены · Удалено смен: '+result.removed,false)){
+   pushHistory(future,{snapshot:before,order:nextHistoryOrder(),week});updateHistoryControls();
+  }
  }catch(error){toast('Не удалось отменить перенос: '+error.message);}
 }
 const confirmationDay=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Moscow',year:'numeric',month:'2-digit',day:'2-digit'});
@@ -228,8 +257,7 @@ markButton.onclick=e=>{
  brush=brush==='green-mark'?null:'green-mark';render();
 };
 $('ts-palette').onclick=e=>{const b=e.target.closest('[data-ts-brush]');if(b){brush=brush===b.dataset.tsBrush?null:b.dataset.tsBrush;render();}};
-document.addEventListener('lesnoy:schedulechange',updateTransferControls);
-$('cancel-timesheet-transfer').onclick=cancelOpenWeekTransfer;$('ts-cancel-week').onclick=cancelOpenWeekTransfer;
+document.addEventListener('lesnoy:schedulechange',updateHistoryControls);
 $('ts-undo-action').onclick=undo;$('ts-redo-action').onclick=redo;$('ts-addemployee').onclick=()=>editPerson();$('ts-import-week').onclick=syncOpenWeek;$('sync-timesheet').onclick=syncOpenWeek;$('ts-confirm').onclick=confirmMonth;
 $('ts-export').onclick=exportExcel;$('ts-png').onclick=pngDialog;$('ts-backup').onclick=backupJSON;$('ts-csv').onclick=exportCSV;$('ts-retry-save').onclick=persist;
 $('ts-restore').onclick=()=>$('ts-file').click();$('ts-file').onchange=e=>{const file=e.target.files[0];e.target.value='';importFile(file);};
@@ -250,9 +278,9 @@ document.addEventListener('keydown',e=>{
 $('ts-dialog-close').onclick=closeDialog;$('ts-dialog-body').onclick=e=>{if(e.target.closest('[data-ts-close]'))closeDialog();};
 dialog.addEventListener('close',()=>{exportSequence++;if(exportURL){URL.revokeObjectURL(exportURL);exportURL=null;}if(lastFocus?.isConnected)lastFocus.focus({preventScroll:true});});
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
-window.addEventListener('storage',e=>{if(e.key===T.STORAGE_KEY||e.key===null){external=true;warning='Табель изменён в другой вкладке. Редактирование приостановлено, чтобы не перезаписать изменения.';if(active)render();}});
+window.addEventListener('storage',e=>{if(e.key===T.STORAGE_KEY||e.key===null){external=true;warning='Табель изменён в другой вкладке. Редактирование приостановлено, чтобы не перезаписать изменения.';if(active)render();else updateHistoryControls();}});
 if(!loaded.error){const repaired=T.mergeImportedDuplicates(book,schedule());if(JSON.stringify(repaired)!==JSON.stringify(book)){book=repaired;persist();}}
-updateTransferControls();
+updateHistoryControls();
 
 /* Private remote edits: compare selected cells before assigning any changes. */
 function applyRemoteShifts(edits, allowFacts) {
@@ -291,7 +319,8 @@ function applyRemoteShifts(edits, allowFacts) {
  return {state:'applied',changed};
 }
 
-window.LesnoyTimesheet={applyRemoteShifts,getBook:()=>T.validateBook(book),getMonth:()=>month,open,close,importData,importFile,revealEmployee:button=>view?view.reveal(button):button.scrollIntoView({block:'nearest',inline:'nearest'})};
+window.LesnoyTimesheet={applyRemoteShifts,transferHistoryChoice,runTransferHistory:direction=>{if(transferHistoryChoice(direction))navigateHistory(direction);},clearTransferRedo:()=>{if(future.some(entry=>entry.week)){future.length=0;updateHistoryControls();}},getBook:()=>T.validateBook(book),getMonth:()=>month,open,close,importData,importFile,revealEmployee:button=>view?view.reveal(button):button.scrollIntoView({block:'nearest',inline:'nearest'})};
+updateHistoryControls();
 
 /* Scoped draft transfers do not replace the month or modify roster/payroll. */
 function resolveDraftPatch(payload){

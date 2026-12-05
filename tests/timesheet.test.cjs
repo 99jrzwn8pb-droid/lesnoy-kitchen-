@@ -230,18 +230,60 @@ test('repeat weekly sync removes a confirmed manually edited transferred cell af
  assert.equal(harness(t,shared).read().days['test-shift']['2026-11-16'],undefined);
 });
 
-test('all-week cancellation survives reload and supports cancel confirmation, undo and repeated transfer',t=>{
- const shared=storageFixture(),h=harness(t,shared);h.click('#ts-back');assert.equal(h.q('#cancel-timesheet-transfer').disabled,true);
- h.click('#sync-timesheet');assert.equal(h.q('#cancel-timesheet-transfer').disabled,false);
- const reload=harness(t,shared),weekly=shared.get(WEEKLY);assert.equal(reload.q('#ts-cancel-week').disabled,false);
- reload.w.confirm=()=>false;const before=shared.get(MONTHLY);reload.click('#ts-cancel-week');assert.equal(shared.get(MONTHLY),before);
- reload.w.confirm=()=>true;reload.click('#ts-cancel-week');
- assert.equal(reload.read().days['test-shift']['2026-11-16'],undefined);assert.equal(reload.q('#ts-cancel-week').disabled,true);
+test('both arrow pairs share one atomic transfer with exact redo and interleaved weekly edits',t=>{
+ const h=harness(t);
+ const b=h.shared.get(MONTHLY);
+ const data=({updatedAt,...book})=>book;
+ h.click('#ts-back');
+ assert.equal(h.w.document.querySelector('#cancel-timesheet-transfer, #ts-cancel-week'),null);
+ h.click('#sync-timesheet');const transferred=h.read();
+ assert.equal(transferred.days['test-shift']['2026-11-16'].value,1);
+ assert.equal(transferred.days['test-salary']['2026-11-17'].value,1);
+ h.click('#sync-timesheet'); // no-op must not add another history step
+ const originalWeek=h.w.LesnoySchedule.getState().weeks['2026-11-16']['test-shift'][0];
+ h.click('#shift-palette [data-brush=""]');
+ h.click('#schedule-body [data-person="test-shift"][data-day="0"]');
+ h.click('#week-undo-action');assert.deepEqual(data(h.read()),data(transferred));
+ assert.equal(h.w.LesnoySchedule.getState().weeks['2026-11-16']['test-shift'][0],originalWeek);
+ assert.equal(h.q('#week-undo-action').title,'Отменить перенос недели');
+ h.click('#week-undo-action');assert.deepEqual(h.read().days,JSON.parse(b).days);
+ h.click('#ts-open');h.click('#ts-redo-action');assert.deepEqual(data(h.read()),data(transferred));
+ h.click('#ts-undo-action');assert.deepEqual(h.read().days,JSON.parse(b).days);
+ h.click('#ts-back');h.click('#week-redo-action');assert.deepEqual(data(h.read()),data(transferred));
+ h.click('#week-redo-action');assert.equal(h.w.LesnoySchedule.getState().weeks['2026-11-16']['test-shift'][0],'');
+});
+
+test('saved transfer can be cancelled by the left arrow after reload and exactly restored by the right arrow',t=>{
+ const shared=storageFixture(),h=harness(t,shared);
+ h.click('#ts-import-week');
+ h.click(h.cell('test-shift','2026-11-16'));
+ h.submit('#ts-cell-form',{value:'1,5',confirmed:true,note:'Ручная правка переноса'});
+ h.click(h.cell('test-shift','2026-11-18'));
+ const reload=harness(t,shared),before=reload.read();
+ reload.click('#ts-back');reload.click('#next-week');assert.equal(reload.q('#week-undo-action').disabled,true);
+ reload.click('#prev-week');const weekly=shared.get(WEEKLY);assert.match(reload.q('#week-undo-action').title,/сохранённый перенос/);
+ let confirmText;
+ reload.w.confirm=text=>{confirmText=text;return false;};
+ reload.click('#week-undo-action');assert.deepEqual({...reload.read(),updatedAt:null},{...before,updatedAt:null});
+ assert.match(confirmText,/включая изменённые и подтверждённые/);
+ reload.w.confirm=()=>true;reload.click('#week-undo-action');
+ assert.equal(reload.read().days['test-shift']['2026-11-16'],undefined);
+ assert.ok(reload.read().days['test-shift']['2026-11-18']);
+ assert.equal(reload.q('#week-undo-action').disabled,true);
  assert.equal(shared.get(WEEKLY),weekly);
- reload.click('#ts-undo-action');assert.equal(reload.read().days['test-shift']['2026-11-16'].value,1);
- reload.click('#ts-back');reload.click('#next-week');assert.equal(reload.q('#cancel-timesheet-transfer').disabled,true);
- reload.click('#prev-week');assert.equal(reload.q('#cancel-timesheet-transfer').disabled,false);
- reload.click('#cancel-timesheet-transfer');reload.click('#sync-timesheet');assert.equal(reload.read().days['test-shift']['2026-11-16'].value,1);
+ reload.click('#ts-open');reload.click('#ts-redo-action');assert.deepEqual({...reload.read(),updatedAt:null},{...before,updatedAt:null});
+});
+
+test('graph arrows never undo a transfer past newer timesheet edits or overwrite another tab',t=>{
+ const h=harness(t);
+ h.click('#ts-import-week');
+ h.click(h.cell('test-shift','2026-11-18'));
+ h.click('#ts-back');assert.equal(h.q('#week-undo-action').disabled,true);
+ h.click('#ts-open');h.click('#ts-undo-action'); // undo the later edit first
+ h.click('#ts-back');assert.equal(h.q('#week-undo-action').disabled,false);
+ h.w.dispatchEvent(new h.w.StorageEvent('storage',{key:MONTHLY}));
+ assert.equal(h.q('#week-undo-action').disabled,true);
+ assert.equal(h.read().days['test-shift']['2026-11-16'].value,1);
 });
 
 
