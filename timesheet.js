@@ -49,19 +49,20 @@ function render(){
  const head='<thead><tr class="ts-weekdays"><th colspan="2">'+esc(monthName(month))+'</th>'+weekdays+'<th colspan="3">Табель кухни «ЛЕСНОЙ»</th></tr><tr class="ts-labels"><th scope="col">LESNOY</th><th scope="col">Должность</th>'+dates+'<th scope="col">Отработано<br>смен</th><th scope="col">Ставка / оклад</th><th scope="col">Выплаты</th></tr></thead>';
  const rows=list.map(person=>{
   const profile=T.profile(book,person.id,month),total=T.totals(book,person.id,month);
-  const days=Array.from({length:count},(_,i)=>{const date=T.dateOf(month,i+1),x=cell(person.id,date);return '<td class="'+(x&&!x.confirmed?'ts-draft':'')+'"><button class="ts-cell" data-ts-person="'+esc(person.id)+'" data-date="'+date+'" aria-label="'+esc(person.name+', '+(i+1)+': '+(x?num(x.value)+(x.confirmed?', факт':', черновик'):'пусто'))+'" title="'+esc(x?.note||'Пустая ячейка — заполнить; заполненная — изменить')+'">'+(x?num(x.value):'')+'</button></td>';}).join('');
+  const days=Array.from({length:count},(_,i)=>{const date=T.dateOf(month,i+1),x=cell(person.id,date);return '<td class="'+(x&&!x.confirmed?'ts-draft ':'')+(x?.marked?'ts-marked':'')+'"><button class="ts-cell" data-ts-person="'+esc(person.id)+'" data-date="'+date+'" aria-label="'+esc(person.name+', '+(i+1)+': '+(x?num(x.value)+(x.confirmed?', факт':', черновик')+(x.marked?', зелёная отметка':''):'пусто'))+'" title="'+esc(x?.note||'Пустая ячейка — заполнить; заполненная — изменить')+'">'+(x?num(x.value):'')+'</button></td>';}).join('');
   return '<tr><th class="ts-name" scope="row"><button data-rate="'+esc(person.id)+'" title="Имя, должность и оплата">'+esc(person.name)+'</button></th><td class="ts-role"><button data-rate="'+esc(person.id)+'">'+esc(person.role||'')+'</button></td>'+days+'<td class="ts-total">'+num(total.shifts)+'</td><td><button data-rate="'+esc(person.id)+'" class="ts-money" title="'+(profile.type==='salary'?'Фиксированный оклад за месяц':'Оплата за одну смену')+'">'+num(profile.rate)+(profile.type==='salary'?'<small>оклад</small>':'')+'</button></td><td><button data-pay="'+esc(person.id)+'" class="ts-money" title="'+(total.override!==undefined?'Ручная выплата':'Автоматический расчёт')+'">'+num(total.amount)+(total.override!==undefined?'<small>вручную</small>':'')+'</button></td></tr>';
  }).join('');
  const empty=list.length?'':'<tr><td colspan="'+(count+5)+'" class="ts-empty"><strong>Загрузите свой табель Excel</strong><p>Сотрудники, должности, смены и ставки сохранятся только в этом браузере.</p><button class="button primary" data-ts-import>Импорт Excel / JSON</button> <button class="button" data-ts-add>Добавить сотрудника</button></td></tr>';
  $('ts-table').innerHTML='<colgroup>'+cols+'</colgroup>'+head+'<tbody>'+rows+empty+'</tbody><tfoot><tr class="ts-repeat"><th colspan="2"></th>'+dates+'<th colspan="3"></th></tr><tr><th colspan="2">ФОТ за '+esc(monthName(month))+'</th>'+weekdays+'<th colspan="2">Итого</th><th class="ts-grand-total">'+num(T.monthlyTotal(book,list,month))+'</th></tr></tfoot>';
- $('ts-month').value=month;$('ts-month-label').textContent=monthName(month);$('ts-palette').innerHTML=['1','0.5','1.5','0','erase'].map(v=>'<button class="shift-chip" data-ts-brush="'+v+'" aria-pressed="'+(brush===v)+'">'+(v==='erase'?'⌫':v.replace('.',','))+'</button>').join('');
+ $('ts-green-mark').setAttribute('aria-pressed',String(brush==='green-mark'));$('ts-month').value=month;$('ts-month-label').textContent=monthName(month);$('ts-palette').innerHTML=['1','0.5','1.5','0','erase'].map(v=>'<button class="shift-chip" data-ts-brush="'+v+'" aria-pressed="'+(brush===v)+'">'+(v==='erase'?'⌫':v.replace('.',','))+'</button>').join('');
  $('ts-undo').disabled=!history.length||external;updateTransferControls();status();if(active)initView();view?.refresh();
 }
 function initView(){if(view||!window.LesnoyTimesheetViewport)return;view=window.LesnoyTimesheetViewport.create({viewport:$('ts-body'),surface:$('ts-surface'),content:$('ts-table'),frozenWidth:335,headerHeight:()=>$('ts-table').tHead.offsetHeight,onScale:s=>$('ts-zoom-level').textContent=s.percent+'%'});}
 function open(){if(!active){oldStatus={text:$('save-status').textContent,error:$('save-status').classList.contains('error')};weeklyPNG=$('export-png').onclick;}active=true;$('ts-panel').hidden=false;$('schedule-panel').hidden=true;document.documentElement.classList.add('monthly-active');$('ts-open').setAttribute('aria-pressed','true');$('ts-back').setAttribute('aria-pressed','false');$('export-png').onclick=pngDialog;fillRecurringDraft(month);try{render();}catch(error){warning=error.message;status();}requestAnimationFrame(()=>view?.refresh());}
 function close(){if(!active)return;active=false;$('ts-panel').hidden=true;$('schedule-panel').hidden=false;document.documentElement.classList.remove('monthly-active');$('ts-open').setAttribute('aria-pressed','false');$('ts-back').setAttribute('aria-pressed','true');$('export-png').onclick=weeklyPNG;if(oldStatus){$('save-status').textContent=oldStatus.text;$('save-status').classList.toggle('error',oldStatus.error);}window.LesnoySchedule?.refresh();}
-function applyCell(id,date,value,confirmed,note){return commit(next=>{const row=next.days[id]||={};if(value===null)delete row[date];else row[date]={value,confirmed,note:note||''};});}
+function applyCell(id,date,value,confirmed,note){return commit(next=>{const row=next.days[id]||={};if(value===null)delete row[date];else row[date]={value,confirmed,note:note||'',...(row[date]?.marked?{marked:true}:{})};});}
 function focusCell(id,date){const b=$('ts-table').querySelector('[data-ts-person="'+id+'"][data-date="'+date+'"]');if(b){b.focus({preventScroll:true});view?.reveal(b);}}
+function toggleGreenMark(id,date){if(!cell(id,date)){toast('Сначала поставь смену в эту ячейку.');return;}commit(next=>{const x=next.days[id][date];if(x.marked)delete x.marked;else x.marked=true;});focusCell(id,date);}
 function editCell(id,date){
  const person=people().find(p=>p.id===id);if(!person)return;const old=cell(id,date);
  modal(person.name+' · '+date.split('-').reverse().join('.'),'<form id="ts-cell-form" class="form-grid"><label class="field">Количество смен<input name="value" inputmode="decimal" autocomplete="off" value="'+esc(old?String(old.value).replace('.',','):'1')+'" required></label><label class="ts-check"><input name="confirmed" type="checkbox" '+(!old||old.confirmed?'checked':'')+'>Подтверждённый факт (учитывается в оплате)</label><label class="field">Примечание<input name="note" maxlength="200" value="'+esc(old?.note||'')+'"></label><p class="dialog-note">Можно указать дробную смену: 0,5 или 1,5. Оклад не зависит от числа смен.</p>'+actions('Сохранить','<button type="button" id="ts-delete-cell" class="button danger">Удалить смену</button>')+'</form>',body=>{
@@ -145,10 +146,11 @@ function paste(event){
  const grid=text.replace(/\r\n?/g,'\n').replace(/\n+$/,'').split('\n').map(r=>r.split('\t').map(x=>x.trim())),list=people(),start=list.findIndex(p=>p.id===target.dataset.tsPerson),day=Number(target.dataset.date.slice(8));
  if(start<0||start+grid.length>list.length||grid.some(r=>day+r.length-1>T.dayCount(month)))return toast('Диапазон выходит за границы табеля.');
  if(grid.flat().some(v=>v!==''&&(!/^(?:\d+(?:[.,]\d+)?|[.,]\d+)$/.test(v)||Number(v.replace(',','.'))>3)))return toast('Вставьте числа от 0 до 3 или пустые ячейки.');
- commit(next=>grid.forEach((r,i)=>{const row=next.days[list[start+i].id]||={};r.forEach((v,j)=>{const date=T.dateOf(month,day+j);if(v==='')delete row[date];else row[date]={value:Number(v.replace(',','.')),confirmed:$('ts-brush-confirmed').checked,note:''};});}),'Диапазон вставлен');focusCell(target.dataset.tsPerson,target.dataset.date);
+ commit(next=>grid.forEach((r,i)=>{const row=next.days[list[start+i].id]||={};r.forEach((v,j)=>{const date=T.dateOf(month,day+j);if(v==='')delete row[date];else row[date]={value:Number(v.replace(',','.')),confirmed:$('ts-brush-confirmed').checked,note:'',...(row[date]?.marked?{marked:true}:{})};});}),'Диапазон вставлен');focusCell(target.dataset.tsPerson,target.dataset.date);
 }
 $('ts-open').onclick=open;$('ts-back').onclick=close;
 $('ts-month').onchange=e=>setMonth(e.target.value);$('ts-prev').onclick=()=>{try{setMonth(T.addMonths(month,-1));}catch(e){toast(e.message);}};$('ts-next').onclick=()=>{try{setMonth(T.addMonths(month,1));}catch(e){toast(e.message);}};
+$('ts-green-mark').onclick=()=>{brush=brush==='green-mark'?null:'green-mark';render();};
 $('ts-palette').onclick=e=>{const b=e.target.closest('[data-ts-brush]');if(b){brush=brush===b.dataset.tsBrush?null:b.dataset.tsBrush;render();}};
 document.addEventListener('lesnoy:schedulechange',updateTransferControls);
 $('cancel-timesheet-transfer').onclick=cancelOpenWeekTransfer;$('ts-cancel-week').onclick=cancelOpenWeekTransfer;
@@ -158,7 +160,7 @@ $('ts-restore').onclick=()=>$('ts-file').click();$('ts-file').onchange=e=>{const
 $('ts-zoom-in').onclick=()=>view?.zoomBy(1.2);$('ts-zoom-out').onclick=()=>view?.zoomBy(1/1.2);$('ts-zoom-fit').onclick=()=>view?.fit();$('ts-freeze').onchange=e=>view?.setFrozen(e.target.checked);
 $('ts-body').addEventListener('click',e=>{
  if(view?.isClickBlocked()){e.preventDefault();e.stopImmediatePropagation();return;}const b=e.target.closest('button');if(!b)return;
- if(b.hasAttribute('data-ts-import'))$('ts-file').click();else if(b.hasAttribute('data-ts-add'))editPerson();else if(b.dataset.rate)editPerson(b.dataset.rate);else if(b.dataset.pay)editPay(b.dataset.pay);else if(b.dataset.tsPerson){if(brush===null&&!cell(b.dataset.tsPerson,b.dataset.date))return;if(brush==='erase')applyCell(b.dataset.tsPerson,b.dataset.date,null);else if(cell(b.dataset.tsPerson,b.dataset.date))editCell(b.dataset.tsPerson,b.dataset.date);else{applyCell(b.dataset.tsPerson,b.dataset.date,Number(brush),$('ts-brush-confirmed').checked,'');focusCell(b.dataset.tsPerson,b.dataset.date);}}
+ if(b.hasAttribute('data-ts-import'))$('ts-file').click();else if(b.hasAttribute('data-ts-add'))editPerson();else if(b.dataset.rate)editPerson(b.dataset.rate);else if(b.dataset.pay)editPay(b.dataset.pay);else if(b.dataset.tsPerson){if(brush===null&&!cell(b.dataset.tsPerson,b.dataset.date))return;if(brush==='green-mark')toggleGreenMark(b.dataset.tsPerson,b.dataset.date);else if(brush==='erase')applyCell(b.dataset.tsPerson,b.dataset.date,null);else if(cell(b.dataset.tsPerson,b.dataset.date))editCell(b.dataset.tsPerson,b.dataset.date);else{applyCell(b.dataset.tsPerson,b.dataset.date,Number(brush),$('ts-brush-confirmed').checked,'');focusCell(b.dataset.tsPerson,b.dataset.date);}}
 });
 $('ts-body').addEventListener('keydown',e=>{const b=e.target.closest('[data-ts-person][data-date]');if(!b)return;const list=people(),row=list.findIndex(p=>p.id===b.dataset.tsPerson),day=Number(b.dataset.date.slice(8)),arrows={ArrowLeft:[row,day-1],ArrowRight:[row,day+1],ArrowUp:[row-1,day],ArrowDown:[row+1,day]};if(arrows[e.key]){e.preventDefault();const[r,d]=arrows[e.key];if(list[r]&&d>=1&&d<=T.dayCount(month))focusCell(list[r].id,T.dateOf(month,d));}else if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();applyCell(b.dataset.tsPerson,b.dataset.date,null);focusCell(b.dataset.tsPerson,b.dataset.date);}else if(e.key==='F2'){e.preventDefault();editCell(b.dataset.tsPerson,b.dataset.date);}});
 $('ts-body').addEventListener('paste',paste);
@@ -197,7 +199,7 @@ function applyRemoteShifts(edits, allowFacts) {
   if(wanted===null&&old?.note)throw Error('note');
   const row=next.days[id]||={};
   if(wanted===null){delete row[date];if(next.scheduleSources[id])delete next.scheduleSources[id][date];}
-  else row[date]={value:wanted[0],confirmed:wanted[1],note:old?.note||''};
+  else row[date]={value:wanted[0],confirmed:wanted[1],note:old?.note||'',...(old?.marked?{marked:true}:{})};
   changed++;
  }
  if(changed){
@@ -255,7 +257,7 @@ function openDraftPatch(){
      const previous=month;month=p.m;
      if(!commit(next=>{
       next.selectedMonth=p.m;
-      for(const {id,date,value} of p.changes){const row=next.days[id]||={};if(value===null)delete row[date];else row[date]={value,confirmed:false,note:''};}
+      for(const {id,date,value} of p.changes){const row=next.days[id]||={};if(value===null)delete row[date];else row[date]={value,confirmed:false,note:'',...(row[date]?.marked?{marked:true}:{})};}
      },'Табель: правки применены ('+p.changes.length+')')){month=previous;return;}
      closeDialog();open();
     }catch(error){closeDialog();toast(error.message);}

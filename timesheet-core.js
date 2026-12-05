@@ -97,7 +97,7 @@
         parseDate(date); month(date.slice(0, 7)); record(cell, 'Смена');
         if (++count > 200000) fail('В табеле больше 200 000 записей о сменах.');
         if (typeof cell.value !== 'number' || !Number.isFinite(cell.value) || cell.value < 0 || cell.value > 3 || typeof cell.confirmed !== 'boolean') fail('Неверная смена: укажите число от 0 до 3 и подтверждение.');
-        out.days[id][date] = { value: cell.value, confirmed: cell.confirmed, note: text(cell.note, 200, 'Примечание', true) };
+        out.days[id][date] = { value: cell.value, confirmed: cell.confirmed, note: text(cell.note, 200, 'Примечание', true), ...(cell.marked===true?{marked:true}:{}) };
       }
     }
     const sources = input.scheduleSources === undefined ? {} : record(input.scheduleSources, 'Связи с графиком');
@@ -345,7 +345,7 @@
         } else {
           const label = String(shift.label).toLocaleUpperCase('ru-RU').trim();
           const isWork = label === 'Р' || /^\d{1,2}(?::\d{2})?\s*[-–—]\s*\d{1,2}(?::\d{2})?$/.test(label);
-          (out.days[id] ||= {})[date] = {value:isWork ? 1 : 0, confirmed:false, note:('Из графика: '+shift.label).slice(0,200)};
+          (out.days[id] ||= {})[date] = {value:isWork ? 1 : 0, confirmed:false, note:('Из графика: '+shift.label).slice(0,200),...(before?.marked?{marked:true}:{})};
           (out.scheduleSources[id] ||= {})[date] = {week:monday, employee:p.id};
           const m = date.slice(0,7); if (!touched.has(m)) touched.set(m,new Set()); touched.get(m).add(id); added++;
         }

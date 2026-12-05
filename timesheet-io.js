@@ -5,6 +5,7 @@
   else { const host = root.window || root; host.LesnoyTimesheetIO = factory(host.LesnoyTimesheetCore, host.ExcelJS, host.document || root.document, host.LesnoyPNG); }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (C, ExcelJS, document, PrintPNG) {
   'use strict';
+  const MARK_COLOR = 'E2ECCF';
   const MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
   const WEEKDAYS = ['ВС','ПН','ВТ','СР','ЧТ','ПТ','СБ'];
   const fail = message => { throw new Error(message); };
@@ -40,7 +41,7 @@
     d.list.forEach((p,i)=>{
       const row=i+3, profile=C.profile(d.book,p.id,month), total=C.totals(d.book,p.id,month), drafts=[];
       ws.getCell(row,1).value=p.name;ws.getCell(row,2).value=p.role;
-      for(let day=1;day<=n;day++) { const x=d.book.days[p.id]?.[C.dateOf(month,day)];if(!x)continue;const cell=ws.getCell(row,day+2);cell.value=x.value;cell.note=exportedNote(x);if(!x.confirmed)drafts.push(col(day+2)+row); }
+      for(let day=1;day<=n;day++) { const x=d.book.days[p.id]?.[C.dateOf(month,day)];if(!x)continue;const cell=ws.getCell(row,day+2);cell.value=x.value;cell.note=exportedNote(x);if(x.marked)cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF'+MARK_COLOR}};if(!x.confirmed)drafts.push(col(day+2)+row); }
       ws.getCell(row,totalCol).value={formula:'SUM(C'+row+':'+col(n+2)+row+')'+(drafts.length?'-SUM('+drafts.join(',')+')':''),result:total.shifts};
       ws.getCell(row,rateCol).value=profile.rate;ws.getCell(row,rateCol).note='[LESNOY:pay:'+profile.type+']';
       const pay=ws.getCell(row,payCol);
@@ -141,7 +142,7 @@
       const sourceUnits=numeric(ws,ws.getCell(r,totalCol)),rate=numeric(ws,ws.getCell(r,rateCol)),pay=numeric(ws,ws.getCell(r,payCol));if(rate===null||pay===null||rate<0||rate>10000000||pay<0||pay>10000000)fail('У сотрудника отсутствует корректная ставка или выплата.');
       const payCell=ws.getCell(r,payCol),rateNote=noteText(ws.getCell(r,rateCol)),mode=rateNote.match(/\[LESNOY:pay:(salary|shift)\]/)?.[1]||(!payCell.formula&&pay===rate?'salary':'shift');
       const days={};let units=0;
-      for(let day=1;day<=n;day++){const cell=ws.getCell(r,first+day-1),value=numeric(ws,cell);if(value===null)continue;if(value<0||value>3)fail('Количество смен должно быть от 0 до 3 в '+cell.address);const status=readNote(cell);days[C.dateOf(month,day)]={value,...status};if(status.confirmed)units+=value;}
+      for(let day=1;day<=n;day++){const cell=ws.getCell(r,first+day-1),value=numeric(ws,cell);if(value===null)continue;if(value<0||value>3)fail('Количество смен должно быть от 0 до 3 в '+cell.address);const status=readNote(cell),marked=cell.fill?.pattern==='solid'&&cell.fill?.fgColor?.argb?.toUpperCase()==='FF'+MARK_COLOR;days[C.dateOf(month,day)]={value,...status,...(marked?{marked:true}:{})};if(status.confirmed)units+=value;}
       if(sourceUnits!==null&&Math.abs(sourceUnits-units)>.0000001&&!warnings.includes('Итог смен в файле отличается от суммы подтверждённых дней.'))warnings.push('Итог смен в файле отличается от суммы подтверждённых дней.');
       const automatic=mode==='salary'?rate:round(units*rate),override=Math.abs(pay-automatic)>.005||noteText(payCell).includes('[LESNOY:override]');
       rows.push({id,name,role,rate,pay,mode,days,override,sourceRow:r});
@@ -181,13 +182,13 @@
     const widths=[d.l.nameWidth,d.l.roleWidth,...Array(d.l.days).fill(d.l.dayWidth),d.l.shiftsWidth,d.l.rateWidth,d.l.payWidth],rows=[];
     rows.push({values:['','',...Array.from({length:d.l.days},(_,i)=>dayName(month,i+1)),'','',''],header:true});
     rows.push({values:['ЛЕСНОЙ','Должность',...Array.from({length:d.l.days},(_,i)=>i+1),'Отработано смен','Ставка','Выплаты'],header:true});
-    for(const p of d.list){const t=C.totals(d.book,p.id,month),profile=C.profile(d.book,p.id,month);rows.push({values:[p.name,p.role,...Array.from({length:d.l.days},(_,i)=>{const x=d.book.days[p.id]?.[C.dateOf(month,i+1)];return x?String(x.value)+(x.confirmed?'':'*'):'';}),t.shifts,profile.rate.toLocaleString('ru-RU'),t.amount.toLocaleString('ru-RU')]});}
+    for(const p of d.list){const t=C.totals(d.book,p.id,month),profile=C.profile(d.book,p.id,month);rows.push({marked:Array.from({length:d.l.days},(_,i)=>!!d.book.days[p.id]?.[C.dateOf(month,i+1)]?.marked),values:[p.name,p.role,...Array.from({length:d.l.days},(_,i)=>{const x=d.book.days[p.id]?.[C.dateOf(month,i+1)];return x?String(x.value)+(x.confirmed?'':'*'):'';}),t.shifts,profile.rate.toLocaleString('ru-RU'),t.amount.toLocaleString('ru-RU')]});}
     rows.push({values:['','',...Array.from({length:d.l.days},(_,i)=>i+1),'','',''],header:true});
     rows.push({values:['','',...Array.from({length:d.l.days},(_,i)=>dayName(month,i+1)),'','ФОТ',C.monthlyTotal(d.book,d.list,month).toLocaleString('ru-RU')],header:true});
     rows.forEach(row=>{row.lines=row.values.map((value,i)=>wrap(value,widths[i]-10));row.height=Math.max(28,...row.lines.map(lines=>lines.length*line+12));});
     const footer=28,logicalHeight=rows.reduce((sum,row)=>sum+row.height,0)+footer,scale=Math.min(printQuality?4:2,16000/d.l.width,16000/logicalHeight,Math.sqrt(15000000/(d.l.width*logicalHeight)));
     canvas.width=Math.floor(d.l.width*scale);canvas.height=Math.floor(logicalHeight*scale);ctx.scale(scale,scale);ctx.font=font;ctx.fillStyle='#ffffff';ctx.fillRect(0,0,d.l.width,logicalHeight);ctx.strokeStyle='#000000';ctx.lineWidth=.7;ctx.textBaseline='middle';
-    let y=0;for(const row of rows){let x=0;row.lines.forEach((lines,i)=>{ctx.fillStyle=row.header?'#d9d9d9':'#ffffff';ctx.fillRect(x,y,widths[i],row.height);ctx.strokeRect(x,y,widths[i],row.height);ctx.fillStyle='#000000';ctx.textAlign=i<2?'left':'center';lines.forEach((text,j)=>ctx.fillText(text,i<2?x+5:x+widths[i]/2,y+row.height/2+(j-(lines.length-1)/2)*line));x+=widths[i];});y+=row.height;}
+    let y=0;for(const row of rows){let x=0;row.lines.forEach((lines,i)=>{ctx.fillStyle=row.header?'#d9d9d9':row.marked?.[i-2]?'#'+MARK_COLOR:'#ffffff';ctx.fillRect(x,y,widths[i],row.height);ctx.strokeRect(x,y,widths[i],row.height);ctx.fillStyle='#000000';ctx.textAlign=i<2?'left':'center';lines.forEach((text,j)=>ctx.fillText(text,i<2?x+5:x+widths[i]/2,y+row.height/2+(j-(lines.length-1)/2)*line));x+=widths[i];});y+=row.height;}
     ctx.fillStyle='#000000';ctx.textAlign='left';ctx.fillText('* — черновик, в оплату не включён. Месяц: '+month,5,y+footer/2);
     let blob;if(canvas.toBlob)blob=await new Promise((resolve,reject)=>canvas.toBlob(x=>x?resolve(x):reject(new Error('Не удалось создать PNG.')),'image/png'));else blob=new Blob([canvas.toBuffer('image/png')],{type:'image/png'});
     if(printQuality)blob=await PrintPNG.withDpi(blob,400);
