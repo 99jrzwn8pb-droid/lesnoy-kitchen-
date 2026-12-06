@@ -413,15 +413,25 @@ html.sheet-app :is(#editor-dialog,#ts-dialog):focus{
 
 
 /* Trim unused space without shrinking the tap targets. Editing tools stay together. */
-html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) .ts-controls{
+html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) :is(.week-toolbar,.ts-controls){
  grid-template-columns:minmax(0,1fr) max-content;
 }
-html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) .ts-controls .ts-month-picker{grid-column:1;grid-row:1}
-html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) .ts-controls .ts-actions{grid-column:2;grid-row:1}
-html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) .ts-controls .ts-month-label{
+html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) :is(.week-toolbar .week-picker,.ts-controls .ts-month-picker){
+ grid-column:1;grid-row:1;
+}
+html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) :is(.week-toolbar .week-transfer-actions,.ts-controls .ts-actions){
+ grid-column:2;grid-row:1;
+}
+html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) :is(.week-toolbar #sync-timesheet,.ts-controls #ts-import-week){
+ min-width:90px;
+}
+html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) :is(.week-toolbar .date-control strong,.ts-controls .ts-month-label){
  white-space:normal;
  line-height:1.15;
+ font-weight:inherit;
 }
+html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) .week-toolbar .date-control>span[aria-hidden="true"]{display:none}
+html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) .week-toolbar .week-shortcuts{grid-row:2}
 html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) .ts-paint{
  grid-template-columns:var(--toolbar-hit) minmax(0,1fr) var(--toolbar-history);
 }
@@ -431,8 +441,9 @@ html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) .ts-paint #ts-gre
  flex:0 0 var(--toolbar-hit);
 }
 @media(min-width:761px){
- html.sheet-app:not(.custom-menu-layout) main .ts-controls:not(#mobile-menu *){grid-template-columns:minmax(230px,380px) 1fr max-content}
- html.sheet-app:not(.custom-menu-layout) main .ts-controls .ts-actions:not(#mobile-menu *){grid-column:3}
+ html.sheet-app:not(.custom-menu-layout) main :is(.week-toolbar,.ts-controls):not(#mobile-menu *){grid-template-columns:minmax(230px,380px) 1fr max-content}
+ html.sheet-app:not(.custom-menu-layout) main :is(.week-toolbar .week-transfer-actions,.ts-controls .ts-actions):not(#mobile-menu *){grid-column:3}
+ html.sheet-app:not(.custom-menu-layout) main .week-toolbar .week-shortcuts:not(#mobile-menu *){grid-row:1}
 }
 @media(max-width:760px){
  html.sheet-app:not(.custom-menu-layout) main :is(.week-toolbar,.ts-controls,.paint-toolbar,.ts-paint,.table-hint,.ts-view-controls){

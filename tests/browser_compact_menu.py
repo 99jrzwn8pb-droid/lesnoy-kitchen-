@@ -28,9 +28,14 @@ def organized_rows(page, monthly, drawer=False):
       const bar=r(monthly?'.ts-controls':'.week-toolbar');
       const narrow=innerWidth<761||drawer;
       const rowFits=(monthly?[date,transfer]:[date,tools,transfer]).every(x=>x.left>=bar.left-1&&x.right<=bar.right+1);
-      const navigation=monthly
-        ? eq((date.top+date.bottom)/2,(transfer.top+transfer.bottom)/2)&&eq(tools.top,action.top)&&tools.right<=action.left+1
-        : narrow ? tools.top>=date.bottom-1&&eq(tools.top,transfer.top) : eq(tools.top,transfer.top)&&date.bottom>tools.top;
+      const period=r(monthly?'#ts-month-label':'#week-range');
+      const picker=r(monthly?'#ts-month':'#week-date');
+      const dateRow=eq((date.top+date.bottom)/2,(transfer.top+transfer.bottom)/2)
+        && date.right<=transfer.left+1 && eq((period.left+period.right)/2,(date.left+date.right)/2)
+        && period.height<=date.height && picker.height>=33;
+      const navigation=dateRow && (monthly
+        ? eq(tools.top,action.top)&&tools.right<=action.left+1
+        : narrow ? tools.top>=date.bottom-1 : eq(tools.top,transfer.top)&&date.bottom>tools.top);
       const close=drawer?r('#mobile-menu-toggle'):null, header=drawer?r('#mobile-menu .top-actions'):null;
       return {
         navigation,rowFits, dropdownInDrawer:!drawer||close.left>=header.right-1||close.bottom<=header.top+1,
@@ -151,6 +156,10 @@ def run(browser,url):
             if not monthly:
                 for date in ['2026-11-23','2026-11-30','2026-12-28']:
                     page.locator('#week-date').fill(date);page.locator('#week-date').dispatch_event('change');geometry(page)
+                page.locator('#next-week').click()
+                assert page.locator('#week-date').input_value() == '2027-01-04'
+                page.locator('#prev-week').click()
+                assert page.locator('#week-date').input_value() == '2026-12-28'
             else:geometry(page)
             organized_rows(page,monthly)
             if width == 390: zoom_notice(page,monthly)
