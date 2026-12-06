@@ -20,11 +20,11 @@
     let frozen = options.frozen !== false;
     let destroyed = false;
     let base;
-    let currentState;
     let observer;
     let resizeObserver;
     let scheduled = false;
     let geometry = '';
+    let metrics;
     const previousPosition = viewport.style.position;
     const changedPosition = root.getComputedStyle && root.getComputedStyle(viewport).position === 'static';
     if (changedPosition) viewport.style.position = 'relative';
@@ -35,7 +35,7 @@
       clip.dataset.frozenEdge = kind;
       clip.setAttribute('aria-hidden', 'true');
       Object.assign(clip.style, {
-        position: 'absolute', overflow: 'hidden', pointerEvents: 'none',
+        position: 'absolute', display: 'none', overflow: 'hidden', pointerEvents: 'none',
         userSelect: 'none', zIndex: kind === 'corner' ? '6' : kind === 'top' ? '5' : '4'
       });
       const entry = { kind, clip, table: null, actions: new WeakMap() };
@@ -53,7 +53,7 @@
       viewport.appendChild(clip);
     }
 
-    function rebuild(state) {
+    function rebuild(state,signature) {
       const originalActions = Array.from(content.querySelectorAll(actionSelector));
       for (const entry of overlays) {
         const clone = content.cloneNode(true);
@@ -82,23 +82,28 @@
         entry.clip.replaceChildren(clone);
         entry.table = clone;
       }
-      geometry = state.contentWidth + ':' + state.contentHeight + ':' + headerHeight();
+      geometry = signature;
     }
 
     function draw(state) {
-      currentState = state;
       if (destroyed) return;
-      if (geometry !== state.contentWidth + ':' + state.contentHeight + ':' + headerHeight()) rebuild(state);
+      if (!frozen || !(state.width > 0 && state.height > 0)) {
+        if (typeof options.onScale === 'function') options.onScale(state);
+        return;
+      }
+      metrics ||= { width:frozenWidth(), height:headerHeight() };
+      const signature=state.contentWidth+':'+state.contentHeight+':'+metrics.height;
+      if (geometry !== signature) rebuild(state,signature);
       const pinnedX = Math.max(0, state.x);
       const pinnedY = Math.max(0, state.y);
       // Keep day cells reachable even when names are zoomed wider than a phone.
-      const width = Math.min(Math.min(frozenWidth(), state.contentWidth) * state.scale, state.width * 0.45);
-      const height = Math.min(headerHeight(), state.contentHeight) * state.scale;
+      const width = Math.min(Math.min(metrics.width, state.contentWidth) * state.scale, state.width * 0.45);
+      const height = Math.min(metrics.height, state.contentHeight) * state.scale;
       for (const entry of overlays) {
         const horizontal = entry.kind !== 'left';
         const vertical = entry.kind !== 'top';
         Object.assign(entry.clip.style, {
-          display: frozen ? 'block' : 'none',
+          display: 'block',
           left: (vertical ? pinnedX : 0) + 'px',
           top: (horizontal ? pinnedY : 0) + 'px',
           width: (vertical ? width : state.width) + 'px',
@@ -113,7 +118,11 @@
     base = engine.create({ viewport, surface, content, onScale: draw });
 
     function refresh(settings) {
-      if (!destroyed) geometry = '';
+      if (!destroyed) {
+        metrics=undefined;
+        // A synchronous render can refresh before its observer callback.
+        if (observer?.takeRecords().length) geometry='';
+      }
       return base.refresh(settings);
     }
     function scheduleRefresh() {
@@ -125,7 +134,7 @@
       });
     }
     if (typeof root.MutationObserver === 'function') {
-      observer = new root.MutationObserver(scheduleRefresh);
+      observer = new root.MutationObserver(() => {geometry='';scheduleRefresh();});
       observer.observe(content, { subtree: true, childList: true, characterData: true, attributes: true });
     }
     if (typeof root.ResizeObserver === 'function') {
@@ -158,9 +167,9 @@
         const state = base.getState();
         const box = viewport.getBoundingClientRect();
         const item = element.getBoundingClientRect();
-        const displayedWidth = Math.min(frozenWidth() * state.scale, state.width * 0.45);
+        const displayedWidth = Math.min((metrics?.width ?? frozenWidth()) * state.scale, state.width * 0.45);
         const left = inFrozenColumn ? box.left + 8 : item.left - Math.max(0, state.x) - displayedWidth;
-        const top = inHeader ? box.top + 8 : item.top - Math.max(0, state.y) - headerHeight() * state.scale;
+        const top = inHeader ? box.top + 8 : item.top - Math.max(0, state.y) - (metrics?.height ?? headerHeight()) * state.scale;
         return {
           left, top,
           right: inFrozenColumn ? box.left + 8 : item.right,
@@ -184,7 +193,19 @@
       isClickBlocked: () => base.isClickBlocked(),
       getState: () => base.getState(),
       reveal,
-      setFrozen(value) { frozen = Boolean(value); if (!destroyed) draw(currentState || base.getState()); return frozen; },
+      setFrozen(value) {
+        const enabled=Boolean(value);
+        if(destroyed||frozen===enabled)return frozen;
+        frozen=enabled;
+        if(!frozen) {
+          geometry='';
+          for(const entry of overlays) {
+            entry.clip.style.display='none';
+            entry.clip.replaceChildren();entry.table=null;entry.actions=new WeakMap();
+          }
+        } else refresh();
+        return frozen;
+      },
       destroy
     };
   }

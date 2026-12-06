@@ -148,3 +148,27 @@ test('destroy removes clones and disables input and queued refresh work', async 
   assert.equal(h.viewport.querySelectorAll('[data-frozen-edge]').length, 0);
   assert.deepEqual(h.controller.getState(), before);
 });
+
+test('fit reuses unchanged frozen DOM, and off mode skips clones until re-enabled',async t=>{
+  const h=harness(t);
+  const clip=h.edge('left'), initial=clip.firstChild;
+  h.controller.fit();h.controller.zoomBy(1.3);h.controller.refresh();
+  assert.equal(clip.firstChild,initial);
+  h.content.querySelector('#name').textContent='Updated without geometry change';
+  h.controller.refresh();
+  assert.notEqual(clip.firstChild,initial);
+  assert.match(clip.textContent,/Updated without geometry change/);
+  const old=clip.firstChild;
+  await new Promise(resolve=>h.w.setTimeout(resolve,0));
+  assert.equal(clip.firstChild,old,'Mutation followed by an explicit refresh should not clone twice');
+  h.controller.setFrozen(false);
+  assert.equal(clip.style.display,'none');
+  assert.equal(clip.firstChild,null);
+  h.content.querySelector('#name').textContent='Latest while unfrozen';
+  h.controller.fit();h.controller.refresh();
+  await new Promise(resolve=>h.w.setTimeout(resolve,0));
+  assert.equal(clip.firstChild,null);
+  h.controller.setFrozen(true);
+  assert.equal(clip.style.display,'block');
+  assert.match(clip.textContent,/Latest while unfrozen/);
+});

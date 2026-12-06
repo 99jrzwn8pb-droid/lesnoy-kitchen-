@@ -123,24 +123,24 @@ def frozen_checks(page):
     page.wait_for_timeout(100)
     geometry = page.evaluate("""() => {
       const v=document.querySelector('#ts-body').getBoundingClientRect();
-      const left=document.querySelector('[data-frozen-edge=left]').getBoundingClientRect();
-      const top=document.querySelector('[data-frozen-edge=top]').getBoundingClientRect();
+      const left=document.querySelector('#ts-body [data-frozen-edge=left]').getBoundingClientRect();
+      const top=document.querySelector('#ts-body [data-frozen-edge=top]').getBoundingClientRect();
       return {width:v.width,leftWidth:left.width,topHeight:top.height,
         topY:top.top,viewportY:v.top,viewportBottom:v.bottom};
     }""")
     assert 0 < geometry["leftWidth"] <= geometry["width"] * .45 + 1
     assert geometry["topHeight"] > 0
     assert geometry["viewportY"] - 1 <= geometry["topY"] < geometry["viewportBottom"]
-    overlay = page.locator('[data-frozen-edge=left] [data-rate="demo-a"]').first
+    overlay = page.locator('#ts-body [data-frozen-edge=left] [data-rate="demo-a"]').first
     overlay.click()
     assert page.locator("#ts-person-form").is_visible(), "Frozen name opens real profile editor"
     page.locator("#ts-dialog-close").click()
     page.locator("#ts-body").hover()
     pan_wheel(page, 300, 250)
     page.wait_for_timeout(100)
-    assert page.locator('[data-frozen-edge=top]').is_visible(), "Header survives horizontal and vertical pan"
+    assert page.locator('#ts-body [data-frozen-edge=top]').is_visible(), "Header survives horizontal and vertical pan"
     page.locator("#ts-freeze").uncheck()
-    assert page.locator('[data-frozen-edge=left]').evaluate("e=>getComputedStyle(e).display") == "none"
+    assert page.locator('#ts-body [data-frozen-edge=left]').evaluate("e=>getComputedStyle(e).display") == "none"
     page.locator("#ts-freeze").check()
     page.locator("#ts-zoom-fit").click()
 
@@ -303,7 +303,7 @@ def landscape_function_checks(page):
     page.locator('#ts-freeze').check()
     page.locator('#ts-zoom-in').click()
     close_mobile_menu(page)
-    assert page.locator('[data-frozen-edge=left]').is_visible()
+    assert page.locator('#ts-body [data-frozen-edge=left]').is_visible()
     pan_wheel(page,120,100)
     menu_click(page,'#ts-zoom-fit')
     excel=download_file(page,'#ts-export',ARTIFACTS / 'landscape-2026-11.xlsx')
@@ -374,8 +374,12 @@ def landscape_checks(page):
             page.locator("#mobile-menu-toggle").click()
             page.locator("#ts-open").click()
             page.wait_for_timeout(150)
+        # A visible save notice intentionally reserves a strip rather than covering the table.
+        # The full-height contract applies when that transient strip is empty.
+        notice = '#week-notice' if selector == '#table-scroll' else '#month-notice'
+        page.locator(notice+'[data-message]').wait_for(state='detached', timeout=7000)
         box = page.locator(selector).bounding_box()
-        assert box["height"] >= 388 and box["width"] >= 842, "Landscape table fills screen"
+        assert box["height"] >= 388 and box["width"] >= 842, ("Landscape table fills screen without a notice", selector, box)
         page.locator("#mobile-menu-toggle").click()
         if selector == "#table-scroll":
             assert page.locator("#mobile-menu .week-label").bounding_box()["width"] >= 120
