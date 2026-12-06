@@ -572,7 +572,7 @@ test('PNG button exports only the high-quality Excel PNG without download contro
   assert.equal(h.w.document.querySelector('#png-mode-chat'),null);
   assert.equal(h.w.document.querySelector('#png-mode-excel'),null);
   assert.match(h.q('#png-status').textContent, /Вся таблица.*px$/);
-  assert.equal((await native.loadImage(encoded[0])).width,4800);
+  assert.equal((await native.loadImage(encoded[0])).width,7200);
   assert.equal(encoded.length,1);
   assert.ok(!h.q('#editor-dialog').textContent.includes('Для максимального качества'));
   h.click('#close-dialog');

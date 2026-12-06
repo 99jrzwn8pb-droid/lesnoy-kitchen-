@@ -149,7 +149,9 @@
     }
     const height = Math.ceil(y + EDGE);
     // Ограничиваем площадь и длину Canvas для мобильных браузеров.
-    const scale = Math.min(printQuality ? 4 : 2, Math.sqrt(15000000 / (WIDTH * height)), 16000 / height);
+    const scaleLimit = Math.min(Math.sqrt(15_000_000 / (WIDTH * height)), 16000 / height);
+    const scale = Math.min(printQuality ? 6 : 2, scaleLimit);
+    const previousPrintWidth = Math.floor(WIDTH * Math.min(4, scaleLimit));
     canvas.width = Math.floor(WIDTH * scale);
     canvas.height = Math.floor(height * scale);
     ctx.scale(canvas.width / WIDTH, canvas.height / height);
@@ -217,13 +219,16 @@
     ctx.lineWidth = 1.5;
     ctx.strokeRect(EDGE, EDGE, INNER, height - EDGE * 2);
 
-    let blob = await new Promise((resolve, reject) => {
-      canvas.toBlob(result => result ? resolve(result) : reject(new Error('Не удалось создать PNG. Попробуйте закрыть лишние вкладки и повторить.')), 'image/png');
-    });
-    if (printQuality) blob = await withDpi(blob,400);
-    const result = { blob, filename: `lesnoy-grafik-${weekKey}${printQuality ? "-a4" : ""}.png`, width: canvas.width, height: canvas.height };
-    canvas.width = 1; canvas.height = 1;
-    return result;
+    const {width, height: pixelHeight} = canvas;
+    let blob;
+    try {
+      blob = await new Promise((resolve, reject) => {
+        canvas.toBlob(result => result ? resolve(result) : reject(new Error('Не удалось создать PNG. Попробуйте закрыть лишние вкладки и повторить.')), 'image/png');
+      });
+    } finally { canvas.width = 1; canvas.height = 1; }
+    // More rendered pixels, not upscaling; keep the same physical print size.
+    if (printQuality) blob = await withDpi(blob, Math.round(400 * width / previousPrintWidth));
+    return { blob, filename: `lesnoy-grafik-${weekKey}${printQuality ? "-a4" : ""}.png`, width, height: pixelHeight };
   }
 
   // pHYs задаёт физическое разрешение файла, не пересжимая пиксели.

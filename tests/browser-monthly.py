@@ -39,7 +39,7 @@ def download_file(page, selector, destination):
     return destination.read_bytes()
 
 
-def print_density(png):
+def print_density(png, density=400):
     chunks = []
     at = 8
     while at + 12 <= len(png):
@@ -50,7 +50,8 @@ def print_density(png):
         if kind == b"pHYs":
             chunks.append(struct.unpack(">IIB", data))
         at += length + 12
-    assert chunks == [(15748, 15748, 1)], "PNG includes valid 400 dpi density"
+    ppm = int(density / 0.0254 + 0.5)
+    assert chunks == [(ppm, ppm, 1)], f"PNG includes valid {density} dpi density"
 
 
 def weekly_png(page, name):
@@ -64,14 +65,19 @@ def weekly_png(page, name):
     return raw
 
 
+def weekly_print_density(png):
+    w, h = struct.unpack(">II", png[16:24])
+    assert 4800 < w <= 7200 and w*h <= 15_000_000
+    print_density(png, int(400*w/4800 + 0.5))
+
+
 def png_quality_checks(page, mobile, weekly=False):
     if weekly:
         assert page.locator('#dialog-title').inner_text()=='График сотрудников'
         assert page.locator('#png-mode-chat, #png-mode-excel, #png-save').count() == 0
         assert 'Для максимального качества' not in page.locator('#editor-dialog').inner_text()
         data = weekly_png(page, "weekly/print.png")
-        print_density(data)
-        assert struct.unpack(">I", data[16:20])[0] == 4800
+        weekly_print_density(data)
         return
     save = "#ts-png-download"
     assert page.locator("#ts-png-print").count() == 0
@@ -382,7 +388,7 @@ def landscape_function_checks(page):
     page.locator('[data-show-shift="day"]').click()
     page.locator('#close-dialog').click()
     page.locator('#export-png').click()
-    print_density(weekly_png(page,'landscape-weekly.png'))
+    weekly_print_density(weekly_png(page,'landscape-weekly.png'))
     page.locator('#close-dialog').click()
     close_mobile_menu(page)
     page.once('dialog',lambda d:d.accept())
