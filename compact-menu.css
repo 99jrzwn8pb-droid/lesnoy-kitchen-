@@ -394,10 +394,10 @@ html.sheet-app :is(.week-picker,.ts-month-picker)>.square{display:grid;place-ite
 .period-chevron path{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 
 /* Keep the checkbox with zoom in both toolbars, including the landscape drawer. */
-html.sheet-app :is(.table-hint,.ts-view-controls) .zoom-controls{gap:4px;max-width:100%}
+html.sheet-app :is(.table-hint,.ts-view-controls) .zoom-controls{gap:4px;max-width:100%;flex:1 1 auto;min-width:0}
 html.sheet-app :is(.table-hint,.ts-view-controls) .freeze-check{
  display:inline-flex;align-items:center;gap:4px;flex:none;min-height:34px;
- padding:0 2px 0 0;white-space:nowrap;cursor:pointer;
+ padding:0 2px 0 0;white-space:nowrap;cursor:pointer;margin-inline-end:auto;
 }
 .freeze-check input{flex:none;margin:0;accent-color:#5c5c5c}
 .weekly-frozen-table .sheet-dates-row > th.lesnoy-today-date{color:#215240;box-shadow:inset 0 -3px 0 #51816b}
