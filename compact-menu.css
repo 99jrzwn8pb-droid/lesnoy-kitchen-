@@ -404,3 +404,9 @@ html.sheet-app :is(.table-hint,.ts-view-controls) .freeze-check{
 @media(max-width:350px){
  html.sheet-app :is(.table-hint,.ts-view-controls) .zoom-controls .button{padding-inline:6px}
 }
+
+/* Safari may focus the whole dialog when returning from a nested panel. */
+html.sheet-app :is(#editor-dialog,#ts-dialog):focus{
+ outline:none;
+ -webkit-tap-highlight-color:transparent;
+}
