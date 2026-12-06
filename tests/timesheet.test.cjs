@@ -304,19 +304,15 @@ test('startup saves missing department and row position, survives reload and pre
  const reloaded=harness(t,shared);assert.deepEqual(reloaded.read().roster,fixed.roster);
 });
 
-test('search, date highlight and colored marking use the same rendered app without changing payroll', async t=>{
+test('data menus omit employee search; date highlight and colored marking still work', async t=>{
   const h=harness(t);
   const stores=new Map(h.shared);
-  const queries=[['#ts-back','#schedule-body [data-employee="test-shift"]'],['#ts-open','#ts-table .ts-name [data-rate="test-shift"]']];
-  for(const [section,target] of queries){
-    h.click(section); h.click('#data-menu'); h.click('#employee-search-open');
-    const input=h.q('input[name="employee-query"]');input.value='Тестовый пов';
-    input.dispatchEvent(new h.w.Event('input',{bubbles:true}));
-    h.click('.employee-search-results button');
-    await new Promise(resolve=>h.w.requestAnimationFrame(()=>h.w.requestAnimationFrame(()=>resolve())));
-    assert.ok(h.q(target).classList.contains('employee-search-hit'));
+  for(const section of ['#ts-back','#ts-open']){
+    h.click(section); h.click('#data-menu');
+    assert.equal(h.w.document.querySelector('#employee-search-open'),null);
+    h.click('#close-dialog');
   }
-  assert.deepEqual(h.shared,stores,'Search is read-only');
+  assert.deepEqual(h.shared,stores,'Opening and closing the menus is read-only');
   const now=new h.w.Date(),month=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0')].join('-');
   h.month(month);
   await h.tick();
@@ -437,7 +433,7 @@ test('monthly data menu opens a read-only additional shifts ledger with dates an
  const wages=h.q('.ts-grand-total').textContent;
  h.click('#data-menu');assert.equal(h.q('.data-menu-main').firstElementChild.dataset.monthAction,'ts-extra-shifts');
  h.click('[data-month-action="ts-extra-shifts"]');
- assert.equal(h.q('#editor-dialog').open,false);
+ assert.equal(h.q('#editor-dialog').open,true,'Data menu stays underneath the ledger');
  assert.equal(h.q('#ts-dialog').open,true);
  assert.equal(h.q('#ts-extra-fact').textContent,'1,5');
  assert.equal(h.q('#ts-extra-draft').textContent,'0,5');
@@ -547,4 +543,45 @@ test('private rate query requires separate consent and returns only the monthly 
  assert.equal(h.shared.get('lesnoy:remote-timesheet-result:v1'),undefined);
  assert.equal(h.shared.get(MONTHLY),before);assert.notEqual(before,originalMonth);
  assert.equal(h.shared.get(WEEKLY),originalWeek);
+});
+
+test('bulk rate queries require separate consent and omit salaries, unset rates and all non-rate fields',async t=>{
+ const h=harness(t);
+ const {remoteStep,isCommand}=require(path.join(site,'private-shift-sync.js'));
+ const prev=h.shared.get(MONTHLY),week=h.shared.get(WEEKLY);
+ const device='3747f287-951f-4ac3-8ceb-d5fef0b921ad';
+ const deviceKey='lesnoy:remote-timesheet-device:v1',single='lesnoy:remote-shift-rate-consent:v1',bulk='lesnoy:remote-shift-rate-list-consent:v1';
+ const b=h.read();
+ b.roster.push({id:'missing',name:'Без ставки',role:'Повар'},{id:'second',name:'Второй посменный',role:'Повар'});
+ b.people.second={type:'shift',rate:1234};
+ b.profiles['2026-12']={'test-shift':{type:'shift',rate:2255.15}};
+ b.overrides={'test-shift':{'2026-12':88000}};
+ assert.equal(h.w.LesnoyTimesheet.importData(realm(h,b),{skipConfirm:true}),true);
+ const before=h.shared.get(MONTHLY);
+ h.w.localStorage.setItem(deviceKey,device);
+ const command={v:5,id:'cf205712-b915-408f-9bea-81461fa630ba',device,expires:new Date(Date.now()+60000).toISOString(),ratesMonth:'2026-12'};
+ const fetcher=async url=>{
+  if(!url.includes('/contents/'))return {ok:true,json:async()=>({id:1459104420,private:true,visibility:'private',archived:false,default_branch:'main'})};
+  const file=url.split('/').pop().split('?')[0];
+  const data={'timesheet-device.json':{v:1,device},'timesheet-inbox.json':command}[file];
+  return data?{ok:true,json:async()=>({path:file,type:'file',encoding:'base64',sha:'test',content:Buffer.from(JSON.stringify(data)).toString('base64')})}:{status:404};
+ };
+ const run=()=>remoteStep(h.w,h.w.localStorage,fetcher,'github_pat_'+'x'.repeat(30),device);
+ assert.equal(isCommand(command,device),true);
+ assert.equal(isCommand({...command,ratesMonth:['2026-12','2026-11']},device),false);
+ assert.equal(isCommand({...command,rateQuery:['Тестовый повар','2026-12']},device),false);
+ assert.equal(isCommand({...command,edits:[]},device),false);
+ assert.equal(isCommand({...command,expires:new Date(Date.now()+3600000).toISOString()},device),false);
+ h.w.localStorage.setItem(single,device);
+ assert.equal(await run(),null);
+ h.w.localStorage.setItem(bulk,'another-device');
+ assert.equal(await run(),null);
+ h.w.localStorage.setItem(bulk,device);
+ const out=(await run()).last;
+ assert.deepEqual(Object.keys(out).sort(),['at','device','id','section','shiftRates','state','v']);
+ assert.equal(out.section,'shift-rates');assert.equal(out.state,'read');
+ assert.deepEqual(JSON.parse(JSON.stringify(out.shiftRates)).sort(),[['Второй посменный',1234],['Тестовый повар',2255.15]]);
+ assert.equal(h.shared.get('lesnoy:remote-timesheet-result:v1'),undefined);
+ assert.equal(h.shared.get(MONTHLY),before);assert.notEqual(before,prev);
+ assert.equal(h.shared.get(WEEKLY),week);
 });

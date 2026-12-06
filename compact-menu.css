@@ -377,3 +377,13 @@ html.sheet-app #editor-dialog #dialog-body .data-menu-main [data-month-action="t
  --control-glass-edge:hsla(81,22%,57%,.24);
  --control-glass-solid:#e0e5d8;
 }
+
+/* Close buttons keep their touch target and use a fill instead of a focus ring. */
+html.sheet-app :is(#close-dialog,#ts-dialog-close,#mobile-menu-toggle[aria-expanded="true"]){
+ border-color:transparent;
+ box-shadow:none;
+ outline:none;
+}
+html.sheet-app :is(#close-dialog,#ts-dialog-close,#mobile-menu-toggle[aria-expanded="true"]):focus-visible{
+ background:#e2e2e2;
+}

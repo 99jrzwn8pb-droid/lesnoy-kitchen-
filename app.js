@@ -532,7 +532,6 @@
     const action = (id,label) => '<button class="button" data-month-action="'+id+'">'+label+'</button>';
     modal('Данные и помощь',`<div class="menu-buttons data-menu-main">
       ${monthly?action('ts-extra-shifts','Дополнительные смены'):''}
-      <button id="employee-search-open" class="button">Найти сотрудника</button>
       ${$('private-shift-sync-control')?action('private-shift-sync-control','Синхронизация смен'):''}
       ${monthly?action('ts-recurring-menu','Автозаполнение табеля'):''}
     </div>
@@ -559,14 +558,17 @@
       <div class="menu-buttons"><button id="help-button" class="button">Как заполнять график</button></div>
       <p class="dialog-note">График и табель хранятся в этом браузере. Синхронизация, если она включена, передаёт смены, но не заменяет полную резервную копию.</p>
     </details>`,(body) => {
-      body.querySelector('#employee-search-open').onclick=()=>window.LesnoyEmployeeSearch?.open(modal,closeModal);
       const jsonExport = body.querySelector('#json-export');
       const jsonImport = body.querySelector('#json-import');
       if (jsonExport) jsonExport.onclick = exportJSON;
       if (jsonImport) jsonImport.onclick = () => $('import-file').click();
       body.querySelector('#roster-restore')?.addEventListener('click',() => rosterPreview(roster));
       body.querySelector('#help-button').onclick = help;
-      body.querySelectorAll('[data-month-action]').forEach(button=>button.onclick=()=>{const target=$(button.dataset.monthAction);closeModal();target.click();});
+      body.querySelectorAll('[data-month-action]').forEach(button=>button.onclick=()=>{
+        const id=button.dataset.monthAction,target=$(id);
+        if(id!=='ts-extra-shifts')closeModal();
+        target.click();
+      });
       body.querySelector('#menu-fact')?.addEventListener('change',event=>{$('ts-brush-confirmed').checked=event.target.checked;});
       body.querySelector('#layout-export')?.addEventListener('click',()=>window.LesnoyMenuLayout.downloadSettings());
       body.querySelector('#layout-settings')?.addEventListener('click',()=>{closeModal();window.LesnoyMenuLayout.toggle();});
