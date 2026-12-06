@@ -163,10 +163,11 @@
           for (let index = 0; index < occupied.length; index++) occupied[index] = Math.max(0, (occupied[index] || 0) - 1);
         }
       }
-      return base.reveal({ getBoundingClientRect() {
+      return base.reveal(element, (()=>{
         const state = base.getState();
-        const box = viewport.getBoundingClientRect();
-        const item = element.getBoundingClientRect();
+        const measure = root.LesnoyViewport.layoutRect || (node=>node.getBoundingClientRect());
+        const box = measure(viewport);
+        const item = measure(element);
         const displayedWidth = Math.min((metrics?.width ?? frozenWidth()) * state.scale, state.width * 0.45);
         const left = inFrozenColumn ? box.left + 8 : item.left - Math.max(0, state.x) - displayedWidth;
         const top = inHeader ? box.top + 8 : item.top - Math.max(0, state.y) - (metrics?.height ?? headerHeight()) * state.scale;
@@ -175,7 +176,7 @@
           right: inFrozenColumn ? box.left + 8 : item.right,
           bottom: inHeader ? box.top + 8 : item.bottom
         };
-      } });
+      })());
     }
     function destroy() {
       if (destroyed) return;

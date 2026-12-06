@@ -3,6 +3,16 @@
 (function (root) {
   'use strict';
 
+  const virtual = () => !!root.document?.documentElement.classList.contains('virtual-landscape');
+  const screenWidth = () => root.document.documentElement.clientWidth;
+  function layoutRect(element) {
+    const b = element.getBoundingClientRect();
+    if (!virtual()) return b;
+    const w=screenWidth();
+    return {left:b.top,top:w-b.right,right:b.bottom,bottom:w-b.left,width:b.height,height:b.width};
+  }
+  const layoutWidth = () => virtual() ? root.document.body.clientWidth : screenWidth();
+
   function create(options) {
     const viewport = options.viewport;
     const surface = options.surface;
@@ -32,7 +42,7 @@
       cleanups.push(() => target.removeEventListener(type, handler, settings));
     }
     function measure() {
-      const box = viewport.getBoundingClientRect();
+      const box = layoutRect(viewport);
       state.width = viewport.clientWidth || box.width || 0;
       state.height = viewport.clientHeight || box.height || 0;
       state.contentWidth = Math.max(content.offsetWidth || 0, content.scrollWidth || 0) || 1200;
@@ -73,6 +83,10 @@
     }
     function relativePoint(event) {
       const box = viewport.getBoundingClientRect();
+      if (virtual()) return {
+        x: Number.isFinite(event.clientY) ? event.clientY-box.top : state.width/2,
+        y: Number.isFinite(event.clientX) ? box.right-event.clientX : state.height/2
+      };
       return {
         x: Number.isFinite(event.clientX) ? event.clientX - box.left : state.width / 2,
         y: Number.isFinite(event.clientY) ? event.clientY - box.top : state.height / 2
@@ -195,8 +209,9 @@
         zoomAt(Math.exp(clamp(-dy * 0.005, -2, 2)), relativePoint(event));
       } else {
         state.manual = true;
-        state.x -= event.shiftKey && !dx ? dy : dx;
-        state.y -= event.shiftKey && !dx ? 0 : dy;
+        const x=event.shiftKey&&!dx?dy:dx,y=event.shiftKey&&!dx?0:dy;
+        state.x -= virtual()?y:x;
+        state.y -= virtual()?-x:y;
         draw();
       }
     }
@@ -243,10 +258,10 @@
       sequenceMoved = false;
       viewport.classList.remove('is-interacting');
     }
-    function reveal(element) {
+    function reveal(element,logicalItem) {
       if (destroyed || !element || typeof element.getBoundingClientRect !== 'function') return snapshot();
-      const box = viewport.getBoundingClientRect();
-      const item = element.getBoundingClientRect();
+      const box = layoutRect(viewport);
+      const item = logicalItem || layoutRect(element);
       const margin = 8;
       const left = box.left + margin;
       const top = box.top + margin;
@@ -276,6 +291,7 @@
     listen(viewport, 'gesturechange', onGestureChange, { passive: false });
     listen(viewport, 'gestureend', onGestureEnd, { passive: false });
     listen(root, 'blur', onBlur);
+    if(root.document)listen(root.document, 'lesnoy:orientation-layout', () => {onBlur();refresh();});
     const onResize = () => refresh();
     listen(root, 'resize', onResize);
     if (root.visualViewport && typeof root.visualViewport.addEventListener === 'function') listen(root.visualViewport, 'resize', onResize);
@@ -296,6 +312,6 @@
     };
   }
 
-  root.LesnoyViewport = { create };
+  root.LesnoyViewport = { create, layoutRect, layoutWidth };
   if (typeof module !== 'undefined' && module.exports) module.exports = { create };
 })(typeof window !== 'undefined' ? window : globalThis);

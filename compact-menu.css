@@ -581,3 +581,41 @@ html.sheet-app:not(.custom-menu-layout) main :is(#schedule-panel,#ts-panel){
   box-shadow:none;
  }
 }
+
+/* Optional 90° view, independent of the iPhone system orientation lock. */
+html.sheet-app #rotate-sheet{
+ display:grid;place-items:center;flex:none;width:34px;height:34px;min-height:34px;padding:0;
+}
+#rotate-sheet svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+html.sheet-app.virtual-landscape{
+ overflow:hidden;
+ --rot-top:env(safe-area-inset-right,0px);
+ --rot-right:env(safe-area-inset-bottom,0px);
+ --rot-bottom:env(safe-area-inset-left,0px);
+ --rot-left:env(safe-area-inset-top,0px);
+}
+html.sheet-app.virtual-landscape body{
+ inset:0 auto auto 0;
+ width:100dvh;height:100dvw;overflow:hidden;
+ transform-origin:top left;transform:translateX(100dvw) rotate(90deg);
+}
+html.sheet-app.virtual-landscape main{inset:var(--rot-top) var(--rot-right) var(--rot-bottom) var(--rot-left)}
+html.sheet-app.virtual-landscape #mobile-menu{
+ width:min(380px,100dvh);
+ --drawer-system-right:var(--rot-right);
+ padding-block-start:calc(var(--rot-top) + 7px);
+ padding-block-end:max(8px,var(--rot-bottom));
+}
+html.sheet-app.virtual-landscape #mobile-menu-toggle{top:calc(var(--rot-top) + 7px);right:calc(var(--rot-right) + 7px)}
+html.sheet-app.virtual-landscape #mobile-menu-toggle[aria-expanded="true"]{right:max(4px,var(--rot-right))}
+html.sheet-app.virtual-landscape dialog[open]{
+ position:fixed;inset:50% auto auto 50%;margin:0;
+ width:min(520px,calc(100dvh - 60px));
+ max-height:calc(100dvw - 24px);
+ transform:translate(-50%,-50%) rotate(90deg);
+}
+.menu-layout-access:has(#rotate-sheet:not([hidden])){display:flex;align-items:center;gap:6px}
+html.sheet-app.virtual-landscape:not(.custom-menu-layout) #mobile-menu{
+ --drawer-system-right:var(--rot-right);
+ background-color:#e7e7e7;
+}

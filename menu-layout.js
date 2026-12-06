@@ -38,7 +38,8 @@ try{if(storage&&!storage.getItem('lesnoy-kitchen:compact-menu:v1')){
 }}catch(_){notice='Не удалось применить компактное меню. Настройки сохранены.';}
 const monthly=()=>!$('ts-panel').hidden;
 const landscape=()=>document.documentElement.classList.contains('landscape-sheet');
-const currentKey=()=> (matchMedia('(pointer: coarse)').matches?'coarse':'fine')+'-'+(matchMedia('(orientation: landscape)').matches?'landscape':'portrait')+'-'+(monthly()?'month':'week');
+const virtual=()=>document.documentElement.classList.contains('virtual-landscape');
+const currentKey=()=> (matchMedia('(pointer: coarse)').matches?'coarse':'fine')+'-'+((virtual()||matchMedia('(orientation: landscape)').matches)?'landscape':'portrait')+'-'+(monthly()?'month':'week');
 const db=()=>editing?draft:store;
 const model=()=>db().layouts[context];
 function save(next,{remember=true}={}){
@@ -56,23 +57,25 @@ function undoSaved(){
 }
 
 function label(node){return node.getAttribute('aria-label')||node.getAttribute('title')||node.textContent.trim().replace(/\s+/g,' ').slice(0,80)||'Кнопка';}
+let rotateMarker=null;
 function candidates(root){
  const list=[];
  for(const e of root.querySelectorAll('button[id],a[id],output[id],#save-status,#team-count,#ts-status,#ts-undo,#undo,.brand,.week-label,.ts-month-label,.ts-check,#shift-palette [data-brush],#ts-palette [data-ts-brush]')){
-  if(e.id==='data-menu'||getComputedStyle(e).display==='none'||e.closest('dialog')||(e.closest('[hidden]')&&e.closest('[hidden]').id!=='mobile-menu')||list.some(x=>x.el.contains(e)))continue;
+  if(e.id==='data-menu'||e.id==='rotate-sheet'||getComputedStyle(e).display==='none'||e.closest('dialog')||(e.closest('[hidden]')&&e.closest('[hidden]').id!=='mobile-menu')||list.some(x=>x.el.contains(e)))continue;
   let key=e.id?'id:'+e.id:e.hasAttribute('data-brush')?(e.dataset.brush?'week-shift:'+e.dataset.brush:'id:week-erase'):e.hasAttribute('data-ts-brush')?'month-shift:'+e.dataset.tsBrush:e.classList.contains('brand')?'id:brand':e.classList.contains('week-label')?'id:week-label':e.classList.contains('ts-month-label')?'id:month-label':e.querySelector('#ts-freeze')?'id:freeze-label':'id:fact-label';
   list.push({key,el:e});
  }
  return list;
 }
 function activePanels(){return panels.filter(p=>p.matches('.topbar,.view-switch')||(monthly()?p.matches('.ts-controls,.ts-paint,.ts-view-controls,.ts-bottom'):p.matches('.week-toolbar,.paint-toolbar,.table-hint,.table-bottom')));}
-function dimensions(el){if(el.id==='ts-status')return {w:360,h:72};const r=el.getBoundingClientRect();return {w:Math.max(28,Math.min(230,r.width||100)),h:Math.max(28,Math.min(72,r.height||34))};}
+function dimensions(el){if(el.id==='ts-status')return {w:360,h:72};const r=window.LesnoyViewport?.layoutRect(el)??el.getBoundingClientRect();return {w:Math.max(28,Math.min(230,r.width||100)),h:Math.max(28,Math.min(72,r.height||34))};}
 function cancelGesture(){gesture=null;}
 function teardown(){
  rebuilding=true;cancelGesture();observer.disconnect();
  for(const item of items){if(item.style===null)item.el.removeAttribute('style');else item.el.setAttribute('style',item.style);item.el.classList.remove('menu-layout-item','menu-layout-selected');item.el.inert=item.inert;}
  items=[];selected=null;pair=null;choosingPair=false;guides=null;
  if(dataMarker){dataMarker.replaceWith($('data-menu'));$('data-menu').classList.remove('menu-layout-access-button');dataMarker=null;}
+ if(rotateMarker){rotateMarker.replaceWith($('rotate-sheet'));rotateMarker=null;}
  for(const r of roots){r.marker.replaceWith(r.el);r.el.classList.remove('menu-layout-panel');}roots=[];
  frame?.remove();footerFrame?.remove();frame=null;surface=null;footerFrame=null;footerSurface=null;bar=null;
  document.documentElement.classList.remove('custom-menu-layout','menu-layout-editing');
@@ -173,7 +176,7 @@ function makeBar(){
 }
 function refresh(force=false){
  if(rebuilding)return;
- if(matchMedia('(orientation: landscape) and (max-height: 600px) and (max-width: 1100px) and (pointer: coarse)').matches!==landscape()){schedule();return;}
+ if((virtual()||matchMedia('(orientation: landscape) and (max-height: 600px) and (max-width: 1100px) and (pointer: coarse)').matches)!==landscape()){schedule();return;}
  const key=currentKey();
  if(frame&&key===context&&!force){collect();return;}
  teardown();context=key;
@@ -183,7 +186,7 @@ function refresh(force=false){
  const active=activePanels(),natural=new Map();for(const root of active)for(const c of candidates(root))natural.set(c.el,dimensions(c.el));
  frame=document.createElement('section');frame.className='menu-layout-frame';frame.setAttribute('aria-label','Меню с настроенным расположением');
  const access=document.createElement('div');access.className='menu-layout-access';
- dataMarker=document.createComment('Место кнопки данных');$('data-menu').before(dataMarker);$('data-menu').classList.add('menu-layout-access-button');access.append($('data-menu'));frame.append(access);
+ dataMarker=document.createComment('Место кнопки данных');$('data-menu').before(dataMarker);$('data-menu').classList.add('menu-layout-access-button');access.append($('data-menu'));const rotate=$('rotate-sheet');if(rotate){rotateMarker=document.createComment('Место кнопки поворота');rotate.before(rotateMarker);access.prepend(rotate);}frame.append(access);
  makeBar();if(ALLOW_EDIT&&bar)frame.append(bar);
  surface=document.createElement('div');surface.id='menu-layout-surface';surface.className='menu-layout-surface';surface.dataset.area='top';frame.append(surface);
  footerFrame=document.createElement('section');footerFrame.className='menu-layout-footer';footerFrame.setAttribute('aria-label','Нижняя панель');footerSurface=document.createElement('div');footerSurface.className='menu-layout-surface';footerSurface.dataset.area='bottom';footerFrame.append(footerSurface);
@@ -214,7 +217,8 @@ document.addEventListener('pointerdown',begin,true);
 window.addEventListener('pointermove',event=>{
  if(!editing||!gesture||event.pointerId!==gesture.id)return;event.preventDefault();event.stopImmediatePropagation();
  const p=model().items[selected],width=areaSurface(gesture.area).clientWidth,height=areaHeight(model(),gesture.area);
- let x=Math.max(0,Math.min(width-gesture.w,gesture.bx+event.clientX-gesture.x)),y=Math.max(0,Math.min(height-gesture.h,gesture.by+event.clientY-gesture.y));
+ const dx=event.clientX-gesture.x,dy=event.clientY-gesture.y;
+ let x=Math.max(0,Math.min(width-gesture.w,gesture.bx+(virtual()?dy:dx))),y=Math.max(0,Math.min(height-gesture.h,gesture.by+(virtual()?-dx:dy)));
  if(snapping){const point=snap(x,y,gesture.w,gesture.h,gesture.area);x=point.x;y=point.y;guides=point.guides;}else guides=null;
  p.x=Math.max(0,Math.min(1,x/Math.max(1,width-gesture.w)));p.y=Math.max(0,Math.min(height-gesture.h,y));draw();
 },{capture:true,passive:false});
@@ -233,7 +237,7 @@ document.addEventListener('keydown',event=>{
  if(event.key==='+'||event.key==='=')resizeSelected(p.scale+.05);if(event.key==='-')resizeSelected(p.scale-.05);draw();
 },true);
 window.addEventListener('resize',()=>{cancelGesture();schedule();});
-document.addEventListener('lesnoy:menu-before-move',teardown);document.addEventListener('lesnoy:menu-moved',()=>refresh(true));
+document.addEventListener('lesnoy:menu-before-move',teardown);document.addEventListener('lesnoy:menu-moved',()=>refresh(true));document.addEventListener('lesnoy:orientation-layout',()=>refresh(true));
 window.addEventListener('storage',event=>{if(event.key===KEY||event.key===null){try{store=event.newValue?validate(JSON.parse(event.newValue)):{version:1,layouts:{}};if(editing){conflict=true;notice='Настройки изменены в другой вкладке. Нажмите «Не сохранять».';updateBar();return;}refresh(true);}catch(_){}}});
 function toggle(){if(editing){if(save(draft)){editing=false;draft=null;refresh(true);}}else start();}
 function downloadSettings(){const blob=new Blob([JSON.stringify(store,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='Лесной-расстановка-меню.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}

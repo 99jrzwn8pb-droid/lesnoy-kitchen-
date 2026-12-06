@@ -177,6 +177,44 @@ def zoom_notice(page, monthly):
     assert strip.bounding_box()['height'] == 0
     assert abs(viewport.bounding_box()['height'] - initial['height']) < 1
 
+def virtual_landscape(page, width):
+    page.set_viewport_size({'width':width,'height':844})
+    root=page.locator('html')
+    page.wait_for_function("!document.documentElement.classList.contains('landscape-sheet')")
+    baseline=page.evaluate("JSON.stringify([LesnoySchedule.getState(),LesnoyTimesheet.getBook()])")
+    page.locator('#rotate-sheet').tap()
+    page.wait_for_function("document.documentElement.classList.contains('virtual-landscape')")
+    assert page.evaluate("innerWidth < innerHeight && document.body.clientWidth > document.body.clientHeight")
+    page.locator('#mobile-menu-toggle').tap()
+    page.locator('#data-menu').tap()
+    dialog=page.locator('#editor-dialog')
+    assert dialog.is_visible()
+    assert dialog.evaluate("""e=>{const r=e.getBoundingClientRect();return r.left>=-1 && r.right<=innerWidth+1 && r.top>=-1 && r.bottom<=innerHeight+1 && Math.abs(r.width-e.offsetHeight)<1 && Math.abs(r.height-e.offsetWidth)<1;}""")
+    page.locator('#close-dialog').tap()
+    page.locator('#ts-open').tap()
+    assert page.locator('#mobile-menu').is_hidden()
+    assert page.locator('#ts-panel').is_visible()
+    table=page.locator('#ts-body')
+    assert table.evaluate('e=>e.clientWidth>e.clientHeight')
+    page.locator('#mobile-menu-toggle').tap()
+    for _ in range(10):page.locator('#ts-zoom-in').tap()
+    page.locator('#mobile-menu-toggle').tap()
+    surface=page.locator('#ts-surface')
+    start=surface.evaluate("e => new DOMMatrix(getComputedStyle(e).transform).m41")
+    table.evaluate("""e => {
+      const b=e.getBoundingClientRect(),x=b.left+b.width/2,y=b.top+b.height/2;
+      for(const [kind,dy,buttons] of [['pointerdown',0,1],['pointermove',-75,1],['pointerup',-75,0]])
+        e.dispatchEvent(new PointerEvent(kind,{clientX:x,clientY:y+dy,pointerId:22,pointerType:'touch',buttons,bubbles:true,cancelable:true}));
+    }""")
+    assert surface.evaluate("e => new DOMMatrix(getComputedStyle(e).transform).m41")<start
+    page.locator('#mobile-menu-toggle').tap()
+    page.locator('#rotate-sheet').tap()
+    assert page.locator('#ts-panel').is_visible()
+    assert page.locator('#mobile-menu').is_hidden()
+    assert page.evaluate("!document.documentElement.classList.contains('virtual-landscape')")
+    assert page.evaluate("JSON.stringify([LesnoySchedule.getState(),LesnoyTimesheet.getBook()])")==baseline
+
+
 def run(browser,url):
     c=browser.new_context(viewport={'width':390,'height':844},is_mobile=True,has_touch=True);page=c.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.goto(url,wait_until='networkidle')
     # Simulate updating a browser with a user-designed old menu.
@@ -237,6 +275,7 @@ def run(browser,url):
         assert 29<=margin<=32, margin
         geometry(page);organized_rows(page,monthly,True)
         drawer.evaluate("e => e.style.removeProperty('--drawer-system-right')")
+    for width in [320,390]:virtual_landscape(page,width)
     assert not errors,errors;c.close();return {'browser':browser.browser_type.name,'compact_menu':'passed at 320/390/590/1440 and landscape','old_layout':'archived; table data unchanged'}
 if __name__=='__main__':
     parser=argparse.ArgumentParser();parser.add_argument('--url',default='http://127.0.0.1:8765');args=parser.parse_args()

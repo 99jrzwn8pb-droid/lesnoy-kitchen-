@@ -826,8 +826,9 @@
     function show(){
       stopTimer();hide();previousDescription=button.getAttribute('aria-describedby');
       tip=document.createElement('div');tip.id=buttonId+'-help';tip.className='hold-help';tip.setAttribute('role','tooltip');tip.textContent=message;document.body.append(tip);
-      button.setAttribute('aria-describedby',tip.id);const b=button.getBoundingClientRect(),r=tip.getBoundingClientRect();
-      const left=Math.max(12,Math.min(b.left+b.width/2-r.width/2,document.documentElement.clientWidth-r.width-12));
+      button.setAttribute('aria-describedby',tip.id);const measure=window.LesnoyViewport?.layoutRect||(el=>el.getBoundingClientRect()),b=measure(button),r=measure(tip);
+      const width=window.LesnoyViewport?.layoutWidth()??document.documentElement.clientWidth;
+      const left=Math.max(12,Math.min(b.left+b.width/2-r.width/2,width-r.width-12));
       tip.style.left=left+'px';tip.style.top=Math.max(8,b.top-r.height-10)+'px';tip.style.setProperty('--arrow-left',Math.max(12,Math.min(r.width-12,b.left+b.width/2-left))+'px');blockedUntil=Date.now()+900;
     }
     button.addEventListener('pointerdown',event=>{stopTimer();hide();if(event.button!==0||event.isPrimary===false)return;start={x:event.clientX,y:event.clientY,id:event.pointerId};timer=setTimeout(show,600);});
@@ -839,7 +840,7 @@
     button.addEventListener('click',event=>{if(Date.now()<blockedUntil){event.preventDefault();event.stopImmediatePropagation();}else hide();},{capture:true});
     document.addEventListener('click',event=>{if(!button.contains(event.target))hide();});
     document.addEventListener('keydown',event=>{if(event.key==='Escape'){const visible=!!tip;stopTimer();hide();if(visible){blockedUntil=0;event.preventDefault();event.stopImmediatePropagation();}}});
-    window.addEventListener('resize',()=>{stopTimer();hide();});window.addEventListener('scroll',hide,true);
+    window.addEventListener('resize',()=>{stopTimer();hide();});document.addEventListener('lesnoy:menu-before-move',()=>{stopTimer();hide();});window.addEventListener('scroll',hide,true);
     document.addEventListener('visibilitychange',()=>{stopTimer();hide();});
   }
   installShortcutHelp('today','Открыть текущую неделю.');
