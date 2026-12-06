@@ -122,7 +122,9 @@
       &&Object.keys(c).every(k=>['v','id','device','expires','rateQuery'].includes(k));
     const rates=c.v===5&&typeof c.ratesMonth==='string'&&RATE_MONTH.test(c.ratesMonth)
       &&Object.keys(c).every(k=>['v','id','device','expires','ratesMonth'].includes(k));
-    if((!monthly&&!weekly&&!extra&&!rate&&!rates)||(!extra&&Object.hasOwn(c,'extraEdits'))||(!rate&&Object.hasOwn(c,'rateQuery'))||(!rates&&Object.hasOwn(c,'ratesMonth')))return false;
+    const person=c.v===6&&Array.isArray(c.addEmployee)&&c.addEmployee.length===2
+      &&Object.keys(c).every(k=>['v','id','device','expires','addEmployee'].includes(k));
+    if((!monthly&&!weekly&&!extra&&!rate&&!rates&&!person)||(!extra&&Object.hasOwn(c,'extraEdits'))||(!rate&&Object.hasOwn(c,'rateQuery'))||(!rates&&Object.hasOwn(c,'ratesMonth'))||(!person&&Object.hasOwn(c,'addEmployee')))return false;
     const now=Date.now(), expires=Date.parse(c.expires);
     return Number.isFinite(expires)&&now<expires&&expires-now<=(rate||rates?900000:86400000);
   }
@@ -157,16 +159,18 @@
     let last=null;
     try{last=JSON.parse(storage.getItem(LAST));}catch(_){}
     if(last?.id===command.id&&last?.device===d)return {last,sha:remote?.sha};
-    const weekly=command.v===2, extra=command.v===3;
+    const weekly=command.v===2, extra=command.v===3, person=command.v===6;
+    if(person&&typeof win.LesnoySchedule?.applyRemoteEmployee!=='function')return null;
     if(weekly&&typeof win.LesnoySchedule?.applyRemoteSchedule!=='function')return null;
     if(extra&&typeof win.LesnoyTimesheet.applyRemoteExtraShifts!=='function')return null;
     let result;
-    try{result=extra?win.LesnoyTimesheet.applyRemoteExtraShifts(command.extraEdits):weekly?win.LesnoySchedule.applyRemoteSchedule(command.scheduleEdits):win.LesnoyTimesheet.applyRemoteShifts(command.edits,command.allowFacts);}
+    try{result=person?win.LesnoySchedule.applyRemoteEmployee(command.addEmployee):extra?win.LesnoyTimesheet.applyRemoteExtraShifts(command.extraEdits):weekly?win.LesnoySchedule.applyRemoteSchedule(command.scheduleEdits):win.LesnoyTimesheet.applyRemoteShifts(command.edits,command.allowFacts);}
     catch(e){result={state:'rejected',reason:['invalid','employee','duplicate','conflict','fact','note','capacity','mark'].includes(e.message)?e.message:'save'};}
     if(result.state==='busy')return null;
     last={v:1,id:command.id,device:d,state:result.state,changed:result.changed??0,at:new Date().toISOString()};
     if(weekly)last.section='schedule';
     if(extra)last.section='timesheet-extra';
+    if(person)last.section='roster-add';
     if(result.reason)last.reason=result.reason;
     storage.setItem(LAST,JSON.stringify(last));
     return {last,sha:remote?.sha};
@@ -210,6 +214,7 @@
         const stamp=month+'\n'+a+'\n'+b+'\n'+(device||'');
         if(!connect && !receipt && stamp===observed)return;
         const {count,csv}=P.build(C,T,JSON.parse(a),JSON.parse(b),prev+'-01',T.dateOf(next,T.dayCount(next)),!!device);
+        if(!count&&receipt?.last.section==='roster-add'){await putJSON(fetcher,token,outbox,receipt.last,receipt.sha);return;}
         if(!count)throw Error('Нет смен за выбранный период. Закрытая копия не перезаписана.');
         if(connect||csv!==last||receipt?.last.changed)await store(fetcher,token,csv);
         if(receipt)await putJSON(fetcher,token,outbox,receipt.last,receipt.sha);

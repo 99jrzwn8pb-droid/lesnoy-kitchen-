@@ -121,7 +121,7 @@
       if (!departmentIds.has(department)) fail('У сотрудника указан неизвестный цех.');
       return {
         id: id(item.id, 'Сотрудник'), name: string(item.name, 100, 'Имя сотрудника'),
-        phone: string(item.phone, 50, 'Телефон', true), department
+        phone: string(item.phone, 50, 'Телефон', true), department, ...(item.inTimesheet===true?{inTimesheet:true}:{})
       };
     });
     const employeeIds = unique(employees, 'Сотрудники');

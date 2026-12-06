@@ -585,3 +585,51 @@ test('bulk rate queries require separate consent and omit salaries, unset rates 
  assert.equal(h.shared.get(MONTHLY),before);assert.notEqual(before,prev);
  assert.equal(h.shared.get(WEEKLY),week);
 });
+
+test('timesheet has no add button, and explicit weekly sync adds an unassigned graph employee without shifts or rate',t=>{
+ const shared=storageFixture(),b=JSON.parse(shared.get(MONTHLY)),s=JSON.parse(shared.get(WEEKLY));
+ b.roster=[{id:'test-shift',name:'Тестовый повар',role:'Заготовка'},{id:'test-salary',name:'Тестовый помощник',role:'Горячий'}];
+ s.employees.push({id:'rookie',name:'Тестовый новичок',phone:'',department:s.departments[0].id});
+ s.weeks={};shared.set(MONTHLY,JSON.stringify(b));shared.set(WEEKLY,JSON.stringify(s));
+ const h=harness(t,shared);
+ assert.equal(h.w.document.querySelector('#ts-addemployee,[data-ts-add]'),null);
+ assert.equal(h.read().roster.some(x=>x.id==='rookie'),false);
+ h.click('#ts-import-week');
+ assert.equal(h.read().roster.filter(x=>x.id==='rookie').length,1);
+ assert.equal(h.read().days.rookie,undefined);
+ assert.equal(Monthly.profile(h.read(),'rookie','2026-11').rate,0);
+ h.click('#ts-import-week');
+ assert.equal(h.read().roster.filter(x=>x.id==='rookie').length,1);
+});
+
+test('one private chat addition appears in graph and timesheet and rejects duplicate or unknown department',async t=>{
+ const shared=storageFixture(),b=JSON.parse(shared.get(MONTHLY));
+ b.roster=[{id:'test-shift',name:'Тестовый повар',role:'Заготовка'},{id:'test-salary',name:'Тестовый помощник',role:'Горячий'}];
+ shared.set(MONTHLY,JSON.stringify(b));
+ const h=harness(t,shared);
+ const before=h.read(),original=h.shared.get(MONTHLY);
+ const dept=fixture().departments[0].name;
+ const apply=(name,d)=>h.w.LesnoySchedule.applyRemoteEmployee(realm(h,[name,d]));
+ assert.equal(apply('Тестовый новичок','Неизвестный цех').reason,'department');
+ assert.equal(apply('тестовый повар',dept).reason,'duplicate');
+ const {remoteStep}=require(path.join(site,'private-shift-sync.js'));
+ const device='3747f287-951f-4ac3-8ceb-d5fef0b921ad';
+ h.w.localStorage.setItem('lesnoy:remote-timesheet-device:v1',device);
+ const command={v:6,id:'cf205712-b915-408f-9bea-81461fa630ba',device,expires:new Date(Date.now()+60000).toISOString(),addEmployee:['Тестовый новичок',dept]};
+ const fetcher=async url=>{
+  if(!url.includes('/contents/'))return {ok:true,json:async()=>({id:1459104420,private:true,visibility:'private',archived:false,default_branch:'main'})};
+  const file=url.split('/').pop().split('?')[0],data={'timesheet-device.json':{v:1,device},'timesheet-inbox.json':command}[file];
+  return data?{ok:true,json:async()=>({path:file,type:'file',encoding:'base64',sha:'test',content:Buffer.from(JSON.stringify(data)).toString('base64')})}:{status:404};
+ };
+ const r=await remoteStep(h.w,h.w.localStorage,fetcher,'github_pat_'+'x'.repeat(30),device);
+ assert.equal(r.last.section,'roster-add');assert.equal(r.last.state,'applied');assert.equal(r.last.changed,1);
+ const graph=JSON.parse(h.shared.get(WEEKLY)),p=graph.employees.find(x=>x.name==='Тестовый новичок');
+ assert.equal(p.inTimesheet,true);assert.equal(p.phone,'');
+ assert.equal(h.w.document.querySelectorAll('#ts-table [data-rate="'+p.id+'"]').length,3);
+ assert.equal(Monthly.profile(h.read(),p.id,'2026-11').rate,0);
+ assert.equal(h.read().days[p.id],undefined);
+ assert.equal(h.shared.get(MONTHLY),original);assert.deepEqual(h.read(),before);
+ assert.equal(apply('Тестовый новичок',dept).changed,0);
+ const reloaded=harness(t,shared);
+ assert.equal(reloaded.w.document.querySelectorAll('#ts-table [data-rate="'+p.id+'"]').length,3);
+});

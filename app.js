@@ -346,6 +346,44 @@
     if (!$('schedule-panel').hidden) toast('График: правки из чата сохранены');
     return {state:'applied',changed};
   }
+  // A chat addition is one schedule write; the timesheet reads its shared roster row.
+  function applyRemoteEmployee(args) {
+    const reject=reason=>({state:'rejected',reason});
+    const T=window.LesnoyTimesheetCore,ts=window.LesnoyTimesheet;
+    if(!T||!ts||!Array.isArray(args)||args.length!==2)return reject('invalid');
+    const [name,departmentName]=args;
+    const valid=(v,max)=>typeof v==='string'&&v.trim()===v&&v.length>0&&v.length<=max&&!/[\x00-\x1f\x7f]/.test(v);
+    if(!valid(name,100)||!valid(departmentName,80))return reject('invalid');
+    if(dialog.open||$('ts-dialog')?.open)return {state:'busy'};
+    if(externalChange||dirty||loaded.error||presetsError||!ts.canAcceptRoster())return reject('conflict');
+    const norm=T.normalizeName,key=norm(name);
+    const deps=state.departments.filter(d=>norm(d.name)===norm(departmentName));
+    if(deps.length!==1)return reject('department');
+    const department=deps[0].id;
+    const existing=state.employees.filter(p=>norm(p.name)===key);
+    if(existing.length>1)return reject('duplicate');
+    if(existing.length===1)return existing[0].name===name&&existing[0].department===department&&existing[0].inTimesheet
+      ?{state:'applied',changed:0}:reject('duplicate');
+    if(state.employees.length>=200)return reject('capacity');
+    const before=state,next=clone(state);
+    try{
+      const latest=C.validateState(JSON.parse(storage.getItem(C.STORAGE_KEY)));
+      const monthly=T.load(storage),cached=ts.getBook();
+      if(JSON.stringify(latest)!==JSON.stringify(state)||monthly.error||monthly.recovered||JSON.stringify(monthly.book)!==JSON.stringify(cached))return reject('conflict');
+      const currentRoster=T.employees(cached,state);
+      if(currentRoster.length>=200)return reject('capacity');
+      if(currentRoster.some(p=>norm(p.name)===key))return reject('duplicate');
+      const personId=id('person');next.employees.push({id:personId,name,department,phone:'',inTimesheet:true});
+      if(!T.employees(cached,next).some(p=>p.id===personId))return reject('conflict');
+      next.updatedAt=new Date().toISOString();
+      state=C.save(storage,next);
+    }catch(_){return reject('save');}
+    history.push({snapshot:before,order:nextHistoryOrder()});
+    if(history.length>20)history.shift();
+    future.length=0;ts.clearTransferRedo?.();
+    try{render();ts.refreshRoster?.();toast('Сотрудник добавлен из чата');}catch(_){}
+    return {state:'applied',changed:1};
+  }
   function cellEditor(personId,day,department = false) {
     const person = (department ? state.departments : state.employees).find((p) => p.id === personId);
     const current = row(personId,department)[day];
@@ -803,7 +841,7 @@
   installShortcutHelp('today','Открыть текущую неделю.');
   installShortcutHelp('copy-week','Скопировать смены открытой недели в буфер обмена.');
   installShortcutHelp('paste-week','Вставить скопированные смены в открытую неделю.');
-  window.LesnoySchedule = { applyRemoteSchedule, nextHistoryOrder, updateHistoryControls, clearHistoryRedo:()=>{future.length=0;updateHistoryControls();}, getState: () => C.validateState(state), refresh: () => scheduleViewport?.refresh(), revealEmployee: button => scheduleViewport ? scheduleViewport.reveal(button) : button.scrollIntoView({block:'nearest',inline:'nearest'}) };
+  window.LesnoySchedule = { applyRemoteSchedule, applyRemoteEmployee, nextHistoryOrder, updateHistoryControls, clearHistoryRedo:()=>{future.length=0;updateHistoryControls();}, getState: () => C.validateState(state), refresh: () => scheduleViewport?.refresh(), revealEmployee: button => scheduleViewport ? scheduleViewport.reveal(button) : button.scrollIntoView({block:'nearest',inline:'nearest'}) };
   render();
   initScheduleViewport();
   if (loaded.error) {

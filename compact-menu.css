@@ -125,13 +125,13 @@ html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) :is(.week-navigat
  padding:2px;
 }
 html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) :is(.week-picker,.ts-month-picker)>.square{
- flex:0 0 var(--period-arrow-width,48px);
- width:var(--period-arrow-width,48px);
+ flex:0 0 var(--period-arrow-width,52px);
+ width:var(--period-arrow-width,52px);
  height:34px;
  min-height:34px;
 }
 @media(max-width:365px){
- html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) :is(.week-picker,.ts-month-picker){--period-arrow-width:44px}
+ html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) :is(.week-picker,.ts-month-picker){--period-arrow-width:48px}
 }
 html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) :is(.week-shortcuts,.ts-month-tools){
  grid-column:1;
@@ -387,3 +387,8 @@ html.sheet-app :is(#close-dialog,#ts-dialog-close,#mobile-menu-toggle[aria-expan
 html.sheet-app :is(#close-dialog,#ts-dialog-close,#mobile-menu-toggle[aria-expanded="true"]):focus-visible{
  background:#e2e2e2;
 }
+
+/* SVG chevrons share a centered axis instead of relying on the font baseline. */
+html.sheet-app :is(.week-picker,.ts-month-picker)>.square{display:grid;place-items:center;padding:0}
+.period-chevron{display:block;width:17px;height:17px;flex:none;pointer-events:none}
+.period-chevron path{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}

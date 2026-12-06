@@ -192,8 +192,8 @@
       if (book.aliases?.[p.id] || ids.has(p.id) || names.has(normalizeName(name))) continue;
       // Явный месячный состав задаёт команда из ведомости. Недельные строки
       // добавляются автоматически лишь для сохранения уже внесённых данных.
-      if ((book.roster || []).length && !hasFinancialData(book, p.id)) continue;
-      result.push({ id: p.id, name, role: p.role || '' }); ids.add(p.id); names.add(normalizeName(name));
+      if ((book.roster || []).length && !p.inTimesheet && !hasFinancialData(book, p.id)) continue;
+      result.push({ id: p.id, name, role: p.role || (p.inTimesheet?departments.find(d => d.id===p.department)?.name || '':'') }); ids.add(p.id); names.add(normalizeName(name));
     }
     if (result.length > 200) fail('В табеле больше 200 сотрудников.');
     return result;
@@ -351,6 +351,23 @@
     for (const id of ids) if (!own(out.profiles[month], identifier(id))) out.profiles[month][id] = profile(out, id, month);
     return validateBook(out);
   }
+  // The explicit weekly sync can copy roster rows even before any shifts are planned.
+  function syncWeeklyRoster(book, schedule) {
+    const out=validateBook(book);
+    const departments=new Map((schedule.departments||[]).map(d=>[d.id,d.name]));
+    const all=employees(out,schedule);
+    const idSet=new Set(out.roster.map(p=>p.id)),nameSet=new Set(out.roster.map(p=>normalizeName(p.name)));
+    const idsInSchedule=new Set(schedule.employees.map(p=>p.id));
+    const existing=out.roster.length?[]:all.filter(p=>!idsInSchedule.has(p.id));
+    let added=0;
+    for(const p of [...existing,...schedule.employees]){
+      if(out.aliases?.[p.id]||idSet.has(p.id)||nameSet.has(normalizeName(p.name)))continue;
+      out.roster.push({id:p.id,name:p.name,role:p.role||departments.get(p.department)||''});
+      idSet.add(p.id);nameSet.add(normalizeName(p.name));added++;
+    }
+    return {book:validateBook(out),added};
+  }
+
   function importWeek(book, schedule, monday) {
     const first = parseDate(monday);
     if (first.getUTCDay() !== 1) fail('Неделя должна начинаться с понедельника.');
@@ -473,5 +490,5 @@
     } catch (_) { /* Успешная запись основного табеля не отменяется ошибкой копии. */ }
     return next;
   }
-  return { STORAGE_KEY, BACKUP_KEY, MARK_COLORS, markKey, markColor, markFromArgb, normalizeMark, createBook, validateBook, load, save, monthKey, checkMonth, dayCount, dateOf, addMonths, parseDate, normalizeName, employees, completeRosterDepartments, mergeImportedDuplicates, employeeMap, resolveEmployee, profile, totals, extraShiftSummary, monthlyTotal, snapshotProfiles, importWeek, weekTransferEntries, cancelWeekTransfer };
+  return { STORAGE_KEY, BACKUP_KEY, MARK_COLORS, markKey, markColor, markFromArgb, normalizeMark, createBook, validateBook, load, save, monthKey, checkMonth, dayCount, dateOf, addMonths, parseDate, normalizeName, employees, completeRosterDepartments, mergeImportedDuplicates, employeeMap, resolveEmployee, profile, totals, extraShiftSummary, monthlyTotal, snapshotProfiles, syncWeeklyRoster, importWeek, weekTransferEntries, cancelWeekTransfer };
 });
