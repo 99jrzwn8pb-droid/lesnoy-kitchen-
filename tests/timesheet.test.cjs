@@ -421,3 +421,32 @@ test('month confirmation blocks remote edits while open and recalculates a stale
  assert.equal(h.read().days['test-shift']['2026-11-04'].confirmed,false);
  h.click('#ts-confirm-apply');assert.equal(h.read().days['test-shift']['2026-11-04'].confirmed,true);
 });
+
+test('monthly data menu opens a read-only additional shifts ledger with dates and split totals', t=>{
+ const shared=storageFixture(), b=JSON.parse(shared.get(MONTHLY));
+ b.days['test-shift']={
+  '2026-11-02':{value:1.5,confirmed:true,note:'',marked:true},
+  '2026-11-03':{value:0.5,confirmed:false,note:'',marked:true},
+  '2026-11-04':{value:3,confirmed:true,note:'',marked:'pink'},
+  '2026-12-02':{value:2,confirmed:true,note:'',marked:true}
+ };
+ shared.set(MONTHLY,JSON.stringify(b));
+ const h=harness(t,shared);
+ h.click('#ts-back');h.click('#data-menu');assert.equal(h.w.document.querySelector('[data-month-action="ts-extra-shifts"]'),null);
+ h.click('#close-dialog');h.click('#ts-open');const old=shared.get(MONTHLY);
+ const wages=h.q('.ts-grand-total').textContent;
+ h.click('#data-menu');h.click('[data-month-action="ts-extra-shifts"]');
+ assert.equal(h.q('#editor-dialog').open,false);
+ assert.equal(h.q('#ts-dialog').open,true);
+ assert.equal(h.q('#ts-extra-fact').textContent,'1,5');
+ assert.equal(h.q('#ts-extra-draft').textContent,'0,5');
+ assert.match(h.q('.ts-extra-person').textContent,/Тестовый повар.*1\s?200 ₽.*2-е: 1,5.*3-е: 0,5/);
+ assert.match(h.q('#ts-extra-pay').textContent,/1\s?800 ₽/);
+ assert.doesNotMatch(h.q('.ts-extra-person').textContent,/4-е/);
+ h.click('#ts-dialog-close');
+ assert.equal(shared.get(MONTHLY),old);
+ assert.equal(h.q('.ts-grand-total').textContent,wages);
+ h.click('#ts-next');h.click('#data-menu');h.click('[data-month-action="ts-extra-shifts"]');
+ assert.equal(h.q('#ts-extra-fact').textContent,'2');
+ assert.equal(h.q('#ts-extra-draft').textContent,'0');
+});

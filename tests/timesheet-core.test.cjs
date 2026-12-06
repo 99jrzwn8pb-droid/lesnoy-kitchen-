@@ -335,3 +335,27 @@ test('department completion preserves explicit roles and ignores ambiguous emplo
  const b=T.createBook('2026-11');b.roster=[{id:'a',name:'Первый',role:'Цех'},{id:'b',name:'Новый',role:''},{id:'c',name:'Третий',role:'Особая должность'}];
  const s={employees:[{id:'w1',name:'Новый',department:'k'},{id:'w2',name:'Новый',department:'k'},{id:'c',name:'Третий',department:'k'}],departments:[{id:'k',name:'Цех'}]};assert.deepEqual(T.completeRosterDepartments(b,s),b);
 });
+
+test('extra shifts summarize only positive green cells in the selected month, separately by status', () => {
+  const b = book();
+  const a = b.roster[0], z = b.roster[1], mark = (value, confirmed, marked) => ({...cell(value,confirmed), marked});
+  b.days[a.id] = {
+    '2028-02-29': mark(1.5,true,true), '2028-02-01': mark(0.5,true,'green'),
+    '2028-02-02': mark(0.1,false,true),'2028-02-03': mark(0.2,false,true),
+    '2028-02-04': mark(2,true,'pink'),'2028-02-05': mark(2,true,'blue'),
+    '2028-02-06': mark(0,true,true),'2028-02-07': cell(3),'2028-03-01': mark(1,true,true)
+  };
+  b.days[z.id] = {'2028-02-10':mark(0.5,true,true)};
+  const before = JSON.stringify(b), wages = T.monthlyTotal(b,[a,z],'2028-02');
+  const summary = T.extraShiftSummary(b,[a,z,a],'2028-02');
+  assert.equal(summary.confirmedShifts,2.5);
+  assert.equal(summary.draftShifts,0.3);
+  assert.equal(summary.amount,200.5);
+  assert.equal(summary.unpricedPeople,1);
+  assert.deepEqual(summary.rows.map(r=>[r.rate,r.amount]),[[100.25,200.5],[null,null]]);
+  assert.deepEqual(summary.rows.map(r=>[r.id,r.confirmedShifts,r.draftShifts]),[[a.id,2,0.3],[z.id,0.5,0]]);
+  assert.deepEqual(summary.rows[0].facts.map(x=>x.date),['2028-02-01','2028-02-29']);
+  assert.deepEqual(T.extraShiftSummary(b,[a,z],'2028-04'),{rows:[],confirmedShifts:0,draftShifts:0,amount:0,unpricedPeople:0});
+  assert.equal(JSON.stringify(b),before);
+  assert.equal(T.monthlyTotal(b,[a,z],'2028-02'),wages);
+});

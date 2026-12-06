@@ -9,3 +9,16 @@
 
 
 #ts-green-mark{touch-action:manipulation}
+
+.ts-extra-month{margin:0 0 8px;color:#555;font-size:13px}
+.ts-extra-totals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.ts-extra-totals span{border:1px solid #76924945;border-radius:12px;padding:8px 10px;background:#e2eccf;color:#313829;font-size:13px}
+.ts-extra-totals span+span{border-color:#9995;background:#fff9;color:#555}
+.ts-extra-totals b{display:block;font-size:20px;margin-top:3px}
+.ts-extra-list{padding:0;margin:8px 0;list-style:none}
+.ts-extra-person{padding:10px 0;border-bottom:1px solid #9995;overflow-wrap:anywhere;font-size:14px}
+.ts-extra-person p{margin:4px 0 0;font-size:13px;line-height:1.55;color:#555}
+.ts-extra-person-head,.ts-extra-total-pay{display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:4px 12px}
+.ts-extra-person-head small{display:block;color:#555;margin-top:3px}
+.ts-extra-amount,.ts-extra-total-pay b{color:#31471e;white-space:nowrap}
+.ts-extra-total-pay{font-size:14px;padding:11px 10px;margin:12px 0 0;background:#e2eccf;border-radius:12px}

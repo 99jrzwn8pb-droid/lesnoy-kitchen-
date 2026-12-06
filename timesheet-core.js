@@ -302,6 +302,42 @@
     const override = book.overrides[id] && book.overrides[id][month];
     return { shifts: decimalNumber(shifts), totalShifts: decimalNumber(shifts), drafts: drafts.length, draftShifts: decimalNumber(draft), amount: (override === undefined ? automaticCents : cents(decimal(override))) / 100, automaticAmount: automaticCents / 100, override, profile: p };
   }
+  // The green ledger is a read-only projection of existing timesheet cells.
+  function extraShiftSummary(book, people, month) {
+    checkMonth(month);
+    const rows = [], allFacts = [], allDrafts = [], seen = new Set();
+    const sum = cells => sumDecimal(cells.map(x => x.value));
+    const days = dayCount(month);
+    let payoutCents = 0, unpricedPeople = 0;
+    for (const {id,name} of people) {
+      identifier(id);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const facts = [], drafts = [];
+      const row = book.days[id] || {};
+      for (let day = 1; day <= days; day++) {
+        const date = month + '-' + String(day).padStart(2,'0');
+        const cell = row[date];
+        if (!cell || markKey(cell.marked) !== 'green' || !(cell.value > 0)) continue;
+        (cell.confirmed ? facts : drafts).push({date,value:cell.value});
+      }
+      if (!facts.length && !drafts.length) continue;
+      const confirmed = sum(facts), draft = sum(drafts);
+      const p = profile(book,id,month);
+      const rate = p.type === 'shift' && p.rate > 0 ? p.rate : null;
+      let personCents = null;
+      if (rate !== null) {
+        const d = decimal(rate);
+        personCents = cents({value:confirmed.value*d.value,scale:confirmed.scale+d.scale});
+        payoutCents += personCents;
+      } else if (facts.length) unpricedPeople++;
+      rows.push({id,name,facts,drafts,confirmedShifts:decimalNumber(confirmed),draftShifts:decimalNumber(draft),
+        rate, isSalary:p.type==='salary', amount:personCents===null?null:personCents/100});
+      allFacts.push(...facts);
+      allDrafts.push(...drafts);
+    }
+    return {rows,confirmedShifts:decimalNumber(sum(allFacts)),draftShifts:decimalNumber(sum(allDrafts)),amount:payoutCents/100,unpricedPeople};
+  }
   function monthlyTotal(book, listOrIDs, month) {
     checkMonth(month);
     if (!Array.isArray(listOrIDs)) fail('Для расчёта нужен список сотрудников.');
@@ -437,5 +473,5 @@
     } catch (_) { /* Успешная запись основного табеля не отменяется ошибкой копии. */ }
     return next;
   }
-  return { STORAGE_KEY, BACKUP_KEY, MARK_COLORS, markKey, markColor, markFromArgb, normalizeMark, createBook, validateBook, load, save, monthKey, checkMonth, dayCount, dateOf, addMonths, parseDate, normalizeName, employees, completeRosterDepartments, mergeImportedDuplicates, employeeMap, resolveEmployee, profile, totals, monthlyTotal, snapshotProfiles, importWeek, weekTransferEntries, cancelWeekTransfer };
+  return { STORAGE_KEY, BACKUP_KEY, MARK_COLORS, markKey, markColor, markFromArgb, normalizeMark, createBook, validateBook, load, save, monthKey, checkMonth, dayCount, dateOf, addMonths, parseDate, normalizeName, employees, completeRosterDepartments, mergeImportedDuplicates, employeeMap, resolveEmployee, profile, totals, extraShiftSummary, monthlyTotal, snapshotProfiles, importWeek, weekTransferEntries, cancelWeekTransfer };
 });

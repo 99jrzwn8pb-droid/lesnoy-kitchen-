@@ -533,7 +533,7 @@
     modal('Данные и помощь',`<div class="menu-buttons data-menu-main">
       <button id="employee-search-open" class="button">Найти сотрудника</button>
       ${$('private-shift-sync-control')?action('private-shift-sync-control','Синхронизация смен'):''}
-      ${monthly?action('ts-recurring-menu','Автозаполнение табеля'):''}
+      ${monthly?action('ts-extra-shifts','Дополнительные смены')+action('ts-recurring-menu','Автозаполнение табеля'):''}
     </div>
     <details class="data-menu-section" id="data-menu-files">
       <summary>Файлы и резервные копии</summary>
