@@ -84,6 +84,7 @@ def verify_data_menu(page, monthly):
     page.locator('#data-menu').click()
     dialog = page.locator('#editor-dialog')
     assert dialog.locator('#employee-search-open').count() == 0
+    assert dialog.locator('[data-month-action=ts-extra-shifts]').count() == 0
     assert dialog.get_by_role('button', name='Синхронизация смен').is_visible()
     assert dialog.locator('[data-month-action=ts-recurring-menu]').count() == int(monthly)
     assert dialog.locator('details[open]').count() == 0

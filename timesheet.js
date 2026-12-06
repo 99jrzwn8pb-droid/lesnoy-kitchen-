@@ -13,6 +13,7 @@ const loaded=T.load(storage);
 let book=loaded.book,month=book.selectedMonth,active=false,dirty=false,external=false,history=[],future=[],brush=null,view;
 let warning=loaded.error||'',exportURL,exportSequence=0,importSequence=0,lastFocus,weeklyPNG,oldStatus;
 const dialog=$('ts-dialog');
+let dialogBack=null;
 const marks={green:'Доп смена',blue:'Голубой',lilac:'Сиреневый',pink:'Доставить смену',ng:'НГ'};
 const paletteMarkKeys=['green','pink','ng'];
 let markChoice='green';
@@ -44,8 +45,18 @@ function commit(change,message,remember=true,week=null){
  if(remember&&JSON.stringify(before)!==JSON.stringify(book))rememberChange(before,week);
  const saved=persist();render();if(message)toast(message+(saved?'':' Не сохранено — скачайте JSON.'));return true;
 }
-function closeDialog(){exportSequence++;dialog.close();}
-function modal(title,html,setup){exportSequence++;if(exportURL){URL.revokeObjectURL(exportURL);exportURL=null;}$('ts-dialog-title').textContent=title;$('ts-dialog-body').innerHTML=html;lastFocus=document.activeElement;if(!dialog.open)dialog.showModal();if(setup)setup($('ts-dialog-body'));}
+function closeDialog(){
+ if(dialogBack){const back=dialogBack;dialogBack=null;back();return;}
+ exportSequence++;dialog.close();
+}
+function modal(title,html,setup,back=null){
+ exportSequence++;if(exportURL){URL.revokeObjectURL(exportURL);exportURL=null;}
+ dialogBack=back;
+ $('ts-dialog-close').setAttribute('aria-label',back?'Назад к палитре':'Закрыть окно табеля');
+ $('ts-dialog-title').textContent=title;$('ts-dialog-body').innerHTML=html;
+ if(!dialog.open){lastFocus=document.activeElement;dialog.showModal();}
+ if(setup)setup($('ts-dialog-body'));
+}
 function actions(label='Сохранить',extra=''){return '<div class="form-actions">'+extra+'<button type="button" class="button" data-ts-close>Отмена</button><button type="submit" class="button primary">'+label+'</button></div>';}
 function setMonth(value){try{T.checkMonth(value);}catch(error){toast(error.message);$('ts-month').value=month;return;}month=value;commit(next=>next.selectedMonth=value,null,false);fillRecurringDraft(month);}
 function heading(day){const date=T.dateOf(month,day),d=new Date(date+'T12:00:00Z').getUTCDay();return{date,label:['Вс','Пн','Вт','Ср','Чт','Пт','Сб'][d]};}
@@ -63,7 +74,7 @@ function render(){
  }).join('');
  const empty=list.length?'':'<tr><td colspan="'+(count+5)+'" class="ts-empty"><strong>Загрузите свой табель Excel</strong><p>Сотрудники, должности, смены и ставки сохранятся только в этом браузере.</p><button class="button primary" data-ts-import>Импорт Excel / JSON</button></td></tr>';
  $('ts-table').innerHTML='<colgroup>'+cols+'</colgroup>'+head+'<tbody>'+rows+empty+'</tbody><tfoot><tr class="ts-repeat"><th colspan="2"></th>'+dates+'<th colspan="3"></th></tr><tr><th colspan="2">ФОТ за '+esc(monthName(month))+'</th>'+weekdays+'<th colspan="2">Итого</th><th class="ts-grand-total">'+num(T.monthlyTotal(book,list,month))+'</th></tr></tfoot>';
- markButton.setAttribute('aria-pressed',String(brush==='green-mark'));markButton.style.setProperty('--ts-mark-color','#'+T.MARK_COLORS[markChoice]);markButton.setAttribute('aria-label','Цветная отметка: '+marks[markChoice]);markButton.title='Пометить смену. Коснитесь дважды или нажмите ↓, чтобы выбрать цвет.';$('ts-month').value=month;$('ts-month-label').textContent=monthName(month);$('ts-palette').innerHTML=['1','0.5','1.5','erase'].map(v=>'<button class="shift-chip" data-ts-brush="'+v+'" aria-pressed="'+(brush===v)+'"'+(v==='erase'?' aria-label="Удалить смену" title="Удалить смену"':'')+'>'+(v==='erase'?'<span class="erase-icon" aria-hidden="true">⌫</span>':v.replace('.',','))+'</button>').join('');
+ markButton.setAttribute('aria-pressed',String(brush==='green-mark'));markButton.style.setProperty('--ts-mark-color','#'+T.MARK_COLORS[markChoice]);markButton.setAttribute('aria-label',brush==='green-mark'?'Цветная отметка: '+marks[markChoice]:'Цветные отметки: цвет не активен');markButton.title='Двойное касание или ↓: палитра и дополнительные смены.';$('ts-month').value=month;$('ts-month-label').textContent=monthName(month);$('ts-palette').innerHTML=['1','0.5','1.5','erase'].map(v=>'<button class="shift-chip" data-ts-brush="'+v+'" aria-pressed="'+(brush===v)+'"'+(v==='erase'?' aria-label="Удалить смену" title="Удалить смену"':'')+'>'+(v==='erase'?'<span class="erase-icon" aria-hidden="true">⌫</span>':v.replace('.',','))+'</button>').join('');
  updateHistoryControls();status();if(active)initView();view?.refresh();
 }
 function initView(){if(view||!window.LesnoyTimesheetViewport)return;view=window.LesnoyTimesheetViewport.create({viewport:$('ts-body'),surface:$('ts-surface'),content:$('ts-table'),frozenWidth:335,frozen:$('ts-freeze').checked,headerHeight:()=>$('ts-table').tHead.offsetHeight,onScale:s=>$('ts-zoom-level').textContent=s.percent+'%'});}
@@ -96,18 +107,20 @@ function extraShiftSection(summary,ng=false){
   '<p class="ts-extra-total-pay"><strong>'+(summary.unpricedPeople?(ng?'Итого НГ по известным ставкам':'Итого по известным ставкам'):(ng?'Итого за НГ':'Итого за допсмены'))+'</strong><b id="'+prefix+'-pay">'+esc(total)+'</b></p>'+
   (summary.unpricedPeople?'<p class="dialog-note">В сумму не вошли сотрудники без ставки за смену: '+num(summary.unpricedPeople)+'.</p>':'')+'</section>';
 }
-function openExtraShifts(){
+function openExtraShifts(back){
  if(!active)return;
  const list=people();
  const regular=T.extraShiftSummary(book,list,month),ng=T.extraShiftSummary(book,list,month,'ng');
  modal('Дополнительные смены','<p class="ts-extra-month">'+esc(monthName(month))+'</p>'+
    extraShiftSection(regular)+extraShiftSection(ng,true)+
-   '<p class="dialog-note">Суммы только за подтверждённые смены. «НГ» не входит в итог зелёных допсмен. Сводка не меняет общий итог и ФОТ.</p>');
+   '<p class="dialog-note">Суммы только за подтверждённые смены. «НГ» не входит в итог зелёных допсмен. Сводка не меняет общий итог и ФОТ.</p>',()=> $('ts-dialog-close').focus({preventScroll:true}),back);
 }
 
-function openMarkPalette(){
- if(!active||dialog.open)return;
- modal('Цвет отметки','<div class="ts-color-palette">'+paletteMarkKeys.map(key=>'<button type="button" class="button" data-mark-color="'+key+'" aria-pressed="'+(key===markChoice)+'"><span aria-hidden="true" style="--ts-mark-color:#'+T.MARK_COLORS[key]+'"></span>'+esc(marks[key])+'</button>').join('')+'</div><p class="dialog-note">Нажми ячейку со сменой, чтобы её пометить. Повторное нажатие тем же цветом снимет отметку.</p><div class="form-actions"><button type="button" class="button" data-ts-close>Закрыть</button></div>',body=>{
+function showMarkPalette(returning=false){
+ if(!active)return;
+ modal('Цвет отметки','<div class="ts-color-palette">'+paletteMarkKeys.map(key=>'<button type="button" class="button" data-mark-color="'+key+'" aria-pressed="'+(key===markChoice)+'"><span aria-hidden="true" style="--ts-mark-color:#'+T.MARK_COLORS[key]+'"></span>'+esc(marks[key])+'</button>').join('')+'</div><p class="dialog-note">Нажми ячейку со сменой, чтобы её пометить. Повторное нажатие тем же цветом снимет отметку.</p><button type="button" id="ts-mark-extra-report" class="button">Дополнительные смены</button>',body=>{
+  const report=body.querySelector('#ts-mark-extra-report');
+  report.onclick=()=>openExtraShifts(()=>showMarkPalette(true));
   body.querySelectorAll('[data-mark-color]').forEach(button=>button.onclick=()=>{
    markChoice=button.dataset.markColor;brush='green-mark';
    const landscapeToggle=$('mobile-menu-toggle');
@@ -115,9 +128,10 @@ function openMarkPalette(){
    closeDialog();render();
   });
   lastFocus=markButton;
-  body.querySelector('[aria-pressed="true"]')?.focus();
+  (returning?report:body.querySelector('[aria-pressed="true"]'))?.focus();
  });
 }
+function openMarkPalette(){if(!dialog.open)showMarkPalette();}
 function editCell(id,date){
  const person=people().find(p=>p.id===id);if(!person)return;const old=cell(id,date);
  modal(person.name+' · '+date.split('-').reverse().join('.'),'<form id="ts-cell-form" class="form-grid"><label class="field">Количество смен<input name="value" inputmode="decimal" autocomplete="off" value="'+esc(old?String(old.value).replace('.',','):'1')+'" required></label><label class="ts-check"><input name="confirmed" type="checkbox" '+(!old||old.confirmed?'checked':'')+'>Подтверждённый факт (учитывается в оплате)</label><label class="field">Примечание<input name="note" maxlength="200" value="'+esc(old?.note||'')+'"></label><p class="dialog-note">Можно указать дробную смену: 0,5 или 1,5. Оклад не зависит от числа смен.</p>'+actions('Сохранить','<button type="button" id="ts-delete-cell" class="button danger">Удалить смену</button>')+'</form>',body=>{
@@ -306,7 +320,8 @@ document.addEventListener('keydown',e=>{
  else if(key==='y'&&!e.shiftKey){e.preventDefault();redo();}
 });
 $('ts-dialog-close').onclick=closeDialog;$('ts-dialog-body').onclick=e=>{if(e.target.closest('[data-ts-close]'))closeDialog();};
-dialog.addEventListener('close',()=>{exportSequence++;if(exportURL){URL.revokeObjectURL(exportURL);exportURL=null;}if(lastFocus?.isConnected)lastFocus.focus({preventScroll:true});});
+dialog.addEventListener('cancel',e=>{if(dialogBack){e.preventDefault();closeDialog();}});
+dialog.addEventListener('close',()=>{dialogBack=null;exportSequence++;if(exportURL){URL.revokeObjectURL(exportURL);exportURL=null;}if(lastFocus?.isConnected)lastFocus.focus({preventScroll:true});});
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
 window.addEventListener('storage',e=>{if(e.key===T.STORAGE_KEY||e.key===null){external=true;warning='Табель изменён в другой вкладке. Редактирование приостановлено, чтобы не перезаписать изменения.';if(active)render();else updateHistoryControls();}});
 if(!loaded.error){const repaired=T.mergeImportedDuplicates(book,schedule());if(JSON.stringify(repaired)!==JSON.stringify(book)){book=repaired;persist();}}
@@ -531,7 +546,6 @@ function previewRecurringDraft(encoded){
  }catch(e){recurringSetup(e.message||'Не удалось открыть правила.');}
 }
 $('ts-recurring-menu').onclick=()=>recurringSetup();
-$('ts-extra-shifts').onclick=openExtraShifts;
 window.addEventListener('hashchange',openRecurringDraft);
 openRecurringDraft();
 restoreView();

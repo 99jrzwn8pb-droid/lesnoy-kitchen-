@@ -575,7 +575,6 @@
     const layout = window.LesnoyMenuLayout;
     const action = (id,label) => '<button class="button" data-month-action="'+id+'">'+label+'</button>';
     modal('Данные и помощь',`<div class="menu-buttons data-menu-main">
-      ${monthly?action('ts-extra-shifts','Дополнительные смены'):''}
       ${$('private-shift-sync-control')?action('private-shift-sync-control','Синхронизация смен'):''}
       ${monthly?action('ts-recurring-menu','Автозаполнение табеля'):''}
     </div>
@@ -609,9 +608,8 @@
       body.querySelector('#roster-restore')?.addEventListener('click',() => rosterPreview(roster));
       body.querySelector('#help-button').onclick = help;
       body.querySelectorAll('[data-month-action]').forEach(button=>button.onclick=()=>{
-        const id=button.dataset.monthAction,target=$(id);
-        if(id!=='ts-extra-shifts')closeModal();
-        target.click();
+        const target=$(button.dataset.monthAction);
+        closeModal();target.click();
       });
       body.querySelector('#menu-fact')?.addEventListener('change',event=>{$('ts-brush-confirmed').checked=event.target.checked;});
       body.querySelector('#layout-export')?.addEventListener('click',()=>window.LesnoyMenuLayout.downloadSettings());

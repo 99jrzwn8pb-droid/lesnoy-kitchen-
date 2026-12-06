@@ -3,8 +3,8 @@
 #ts-green-mark{-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
 #ts-green-mark span{background:var(--ts-mark-color,#e2eccf);box-shadow:0 0 0 1px #5a5a5a75}
 #ts-green-mark[aria-pressed=true] span{box-shadow:0 0 0 1px var(--ts-mark-color,#e2eccf)}
-.ts-color-palette{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.ts-color-palette .button{display:flex;align-items:center;justify-content:center;gap:7px;min-height:44px}
+.ts-color-palette{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.ts-color-palette .button{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:4px;min-height:60px;padding:5px 3px;text-align:center;line-height:1.15}
 .ts-color-palette .button span{flex:none;display:inline-block;width:14px;height:14px;border:1px solid #5a5a5a75;border-radius:50%;background:var(--ts-mark-color)}
 
 
@@ -23,7 +23,8 @@
 .ts-extra-amount,.ts-extra-total-pay b{color:#31471e;white-space:nowrap}
 .ts-extra-total-pay{font-size:14px;padding:11px 10px;margin:12px 0 0;background:#e2eccf;border-radius:12px}
 
-.ts-color-palette [data-mark-color="ng"]{grid-column:1/-1}
+#ts-green-mark[aria-pressed=false] span{background:conic-gradient(#f2a0a9,#f2cf88,#c0df96,#8dd5d3,#a9b5ed,#d9b8ed,#f2a0a9)}
+#ts-mark-extra-report{width:100%;min-height:44px}
 .ts-extra-group h3{margin:8px 0;font-size:15px}
 .ts-extra-group+.ts-extra-group{margin-top:16px;padding-top:10px;border-top:1px solid #9995}
 .ts-extra-ng .ts-extra-totals span:first-child,.ts-extra-ng .ts-extra-total-pay{background:#e8ddf6;border-color:#7954a344;color:#3b254f}

@@ -418,7 +418,12 @@ test('month confirmation blocks remote edits while open and recalculates a stale
  h.click('#ts-confirm-apply');assert.equal(h.read().days['test-shift']['2026-11-04'].confirmed,true);
 });
 
-test('monthly data menu opens a read-only additional shifts ledger with dates and split totals', t=>{
+function openExtraFromPalette(h){
+ h.q('#ts-green-mark').dispatchEvent(new h.w.KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true,cancelable:true}));
+ h.click('#ts-mark-extra-report');
+}
+
+test('monthly color palette opens a read-only additional shifts ledger with dates and split totals', t=>{
  const shared=storageFixture(), b=JSON.parse(shared.get(MONTHLY));
  b.days['test-shift']={
   '2026-11-02':{value:1.5,confirmed:true,note:'',marked:true},
@@ -431,19 +436,23 @@ test('monthly data menu opens a read-only additional shifts ledger with dates an
  h.click('#ts-back');h.click('#data-menu');assert.equal(h.w.document.querySelector('[data-month-action="ts-extra-shifts"]'),null);
  h.click('#close-dialog');h.click('#ts-open');const old=shared.get(MONTHLY);
  const wages=h.q('.ts-grand-total').textContent;
- h.click('#data-menu');assert.equal(h.q('.data-menu-main').firstElementChild.dataset.monthAction,'ts-extra-shifts');
- h.click('[data-month-action="ts-extra-shifts"]');
- assert.equal(h.q('#editor-dialog').open,true,'Data menu stays underneath the ledger');
+ h.click('#data-menu');assert.equal(h.w.document.querySelector('[data-month-action="ts-extra-shifts"]'),null);
+ h.click('#close-dialog');openExtraFromPalette(h);
+ assert.equal(h.q('#editor-dialog').open,false);
  assert.equal(h.q('#ts-dialog').open,true);
+ assert.equal(h.q('#ts-dialog-close').getAttribute('aria-label'),'Назад к палитре');
  assert.equal(h.q('#ts-extra-fact').textContent,'1,5');
  assert.equal(h.q('#ts-extra-draft').textContent,'0,5');
  assert.match(h.q('.ts-extra-person').textContent,/Тестовый повар.*1\s?200 ₽.*2-е: 1,5.*3-е: 0,5/);
  assert.match(h.q('#ts-extra-pay').textContent,/1\s?800 ₽/);
  assert.doesNotMatch(h.q('.ts-extra-person').textContent,/4-е/);
  h.click('#ts-dialog-close');
+ assert.equal(h.q('#ts-dialog-title').textContent,'Цвет отметки');
+ assert.equal(h.w.document.activeElement.id,'ts-mark-extra-report');
+ h.click('#ts-dialog-close');assert.equal(h.q('#ts-dialog').open,false);
  assert.equal(shared.get(MONTHLY),old);
  assert.equal(h.q('.ts-grand-total').textContent,wages);
- h.click('#ts-next');h.click('#data-menu');h.click('[data-month-action="ts-extra-shifts"]');
+ h.click('#ts-next');openExtraFromPalette(h);
  assert.equal(h.q('#ts-extra-fact').textContent,'2');
  assert.equal(h.q('#ts-extra-draft').textContent,'0');
 });
@@ -480,7 +489,7 @@ test('private extra-shift command saves fact and green mark together, feeds the 
  assert.equal(Monthly.markKey(saved.marked),'green');
  assert.equal((await run()).last.id,result.last.id);
  assert.equal(h.shared.get(WEEKLY),original);
- h.click('#ts-extra-shifts');
+ openExtraFromPalette(h);
  assert.equal(h.q('#ts-extra-fact').textContent,'1,5');
  assert.match(h.q('#ts-extra-pay').textContent,/1\s?800 ₽/);
 });
@@ -652,7 +661,7 @@ test('НГ is applied from the purple palette and has a distinct subtotal within
  assert.equal(h.read().days['test-shift']['2026-11-03'].marked,'ng');
  assert.equal(Monthly.monthlyTotal(h.read(),Monthly.employees(h.read(),fixture()),'2026-11'),before);
  const saved=shared.get(MONTHLY);
- h.click('#data-menu');h.click('[data-month-action="ts-extra-shifts"]');
+ openExtraFromPalette(h);
  assert.equal(h.q('#ts-extra-fact').textContent,'1');
  assert.equal(h.q('#ts-ng-title').textContent,'НГ');
  assert.equal(h.q('#ts-ng-fact').textContent,'1,5');
@@ -662,4 +671,24 @@ test('НГ is applied from the purple palette and has a distinct subtotal within
  assert.match(h.q('.ts-extra-ng .ts-extra-person').textContent,/3-е: 1,5/);
  assert.doesNotMatch(h.q('.ts-extra-ng .ts-extra-person').textContent,/5-е:/);
  assert.equal(shared.get(MONTHLY),saved);
+});
+
+test('color button becomes active on selection, goes inactive after a tap, and opening the report does not select a brush',t=>{
+ const h=harness(t);
+ const mark=h.q('#ts-green-mark');
+ assert.equal(mark.getAttribute('aria-pressed'),'false');
+ assert.match(mark.getAttribute('aria-label'),/цвет не активен/);
+ mark.dispatchEvent(new h.w.KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true,cancelable:true}));
+ h.click('[data-mark-color="ng"]');
+ assert.equal(mark.getAttribute('aria-pressed'),'true');
+ assert.equal(mark.style.getPropertyValue('--ts-mark-color'),'#'+Monthly.MARK_COLORS.ng);
+ assert.match(mark.getAttribute('aria-label'),/НГ/);
+ h.click('#ts-green-mark');
+ assert.equal(mark.getAttribute('aria-pressed'),'false');
+ openExtraFromPalette(h);
+ assert.equal(mark.getAttribute('aria-pressed'),'false');
+ const e=new h.w.Event('cancel',{cancelable:true});
+ h.q('#ts-dialog').dispatchEvent(e);
+ assert.equal(e.defaultPrevented,true);
+ assert.equal(h.q('#ts-dialog-title').textContent,'Цвет отметки');
 });
