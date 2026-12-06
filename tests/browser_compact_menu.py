@@ -47,12 +47,27 @@ def organized_rows(page, monthly, drawer=False):
     assert all(result.values()), result
 
 
+def shared_header_geometry(page, monthly):
+    return page.evaluate("""monthly => {
+      const bounds = selector => {
+        const {x,y,width,height} = document.querySelector(selector).getBoundingClientRect();
+        return [x,y,width,height];
+      };
+      return ['.topbar','.brand','#export-png','#data-menu','#ts-back','#ts-open',
+        monthly?'.ts-month-picker':'.week-picker',
+        monthly?'#ts-prev':'#prev-week', monthly?'#ts-next':'#next-week',
+        monthly?'#ts-import-week':'#sync-timesheet'].map(bounds);
+    }""", monthly)
+
+
 def glass_controls(page, monthly):
     result = page.evaluate("""monthly => {
       const css = s => getComputedStyle(document.querySelector(s));
       const control = css(monthly?'#ts-prev':'#prev-week');
       const action = css(monthly?'#ts-import-week':'#sync-timesheet');
-      const panel = css(document.documentElement.classList.contains('landscape-sheet')?'#mobile-menu':monthly?'.ts-controls':'.week-toolbar');
+      const drawer = document.documentElement.classList.contains('landscape-sheet');
+      const panelElement = document.querySelector(drawer?'#mobile-menu':monthly?'.ts-controls':'.week-toolbar');
+      const panel = getComputedStyle(panelElement, !drawer && innerWidth<=760 ? '::before' : null);
       const selected = css(monthly?'#ts-open':'#ts-back');
       const secondary = css('#data-menu');
       const history = css(monthly?'#ts-redo-action':'#week-redo-action');
@@ -162,6 +177,12 @@ def run(browser,url):
                 assert page.locator('#week-date').input_value() == '2026-12-28'
             else:geometry(page)
             organized_rows(page,monthly)
+            coordinates = shared_header_geometry(page, monthly)
+            if not monthly:
+                week_coordinates = coordinates
+            else:
+                assert all(abs(a-b)<1.1 for first, second in zip(week_coordinates, coordinates)
+                           for a,b in zip(first,second)), (width, week_coordinates, coordinates)
             if width == 390: zoom_notice(page,monthly)
             page.mouse.move(0,0)
             glass_controls(page,monthly)
