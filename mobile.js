@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const media = window.matchMedia('(orientation: landscape) and (max-height: 600px) and (max-width: 1100px) and (pointer: coarse)');
-  const phone = window.matchMedia('(pointer: coarse) and (max-width: 600px) and (orientation: portrait)');
+  const phone = window.matchMedia('(max-width: 600px) and (orientation: portrait)');
   const rotate = document.getElementById('rotate-sheet');
   const root = document.documentElement;
   const menu = document.getElementById('mobile-menu');
@@ -88,5 +88,6 @@
     if (query.addEventListener) query.addEventListener('change',update);
     else query.addListener(update);
   }
+  window.addEventListener('pageshow',update);
   update();
 })();

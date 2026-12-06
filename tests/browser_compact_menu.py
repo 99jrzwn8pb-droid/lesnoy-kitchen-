@@ -182,7 +182,14 @@ def virtual_landscape(page, width):
     root=page.locator('html')
     page.wait_for_function("!document.documentElement.classList.contains('landscape-sheet')")
     baseline=page.evaluate("JSON.stringify([LesnoySchedule.getState(),LesnoyTimesheet.getBook()])")
-    page.locator('#rotate-sheet').tap()
+    page.locator('#data-menu').tap()
+    alternate=page.locator('#editor-dialog [data-month-action="rotate-sheet"]')
+    assert alternate.is_visible() and alternate.inner_text()=='Горизонтальный режим'
+    if width==320:
+        alternate.tap()
+    else:
+        page.locator('#close-dialog').tap()
+        page.locator('#rotate-sheet').tap()
     page.wait_for_function("document.documentElement.classList.contains('virtual-landscape')")
     assert page.evaluate("innerWidth < innerHeight && document.body.clientWidth > document.body.clientHeight")
     page.locator('#mobile-menu-toggle').tap()

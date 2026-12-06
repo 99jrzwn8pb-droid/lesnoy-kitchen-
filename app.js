@@ -576,6 +576,7 @@
     const action = (id,label) => '<button class="button" data-month-action="'+id+'">'+label+'</button>';
     modal('Данные и помощь',`<div class="menu-buttons data-menu-main">
       ${$('private-shift-sync-control')?action('private-shift-sync-control','Синхронизация смен'):''}
+      ${$('rotate-sheet')&&!$('rotate-sheet').hidden?action('rotate-sheet',$('rotate-sheet').title):''}
       ${monthly?action('ts-recurring-menu','Автозаполнение табеля'):''}
     </div>
     <details class="data-menu-section" id="data-menu-files">
