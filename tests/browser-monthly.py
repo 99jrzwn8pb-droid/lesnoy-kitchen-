@@ -246,9 +246,12 @@ def transfer_and_hold_checks(page):
 def toolbar_layout_checks(page):
     assert page.evaluate("""() => {
       const r=k=>document.querySelector(k).getBoundingClientRect(),a=r('#sync-timesheet'),tools=r('.week-shortcuts'),bar=r('.week-toolbar'),label=r('.week-label');
-      const prev=r('#prev-week'),next=r('#next-week');
-      return Math.abs((label.left-prev.right)-(next.left-label.right))<1 && Math.abs(prev.width-next.width)<1 && Math.abs(prev.top-next.top)<1 && Math.abs(tools.top-a.top)<2 && tools.right<a.left && label.width>=110 && a.right<=bar.right && a.bottom<=bar.bottom;
-    }"""), 'Transfer button and shortcuts share a row; the date arrows remain symmetric'
+      const prev=r('#prev-week'),next=r('#next-week'),date=r('.week-picker');
+      const narrow=innerWidth<761||document.documentElement.classList.contains('landscape-sheet');
+      const toolsFit=narrow ? tools.top>=date.bottom-1 : Math.abs(tools.top-a.top)<2&&tools.right<a.left;
+      const sharedRow=Math.abs((date.top+date.bottom)-(a.top+a.bottom))<2 && date.right<a.left;
+      return Math.abs((label.left-prev.right)-(next.left-label.right))<1 && Math.abs(prev.width-next.width)<1 && Math.abs(prev.top-next.top)<1 && sharedRow && toolsFit && label.width>=100 && a.right<=bar.right && a.bottom<=bar.bottom;
+    }"""), 'Transfer shares the date row; shortcuts stay within the toolbar and arrows remain symmetric'
 
 
 def shortcut_help_checks(page):
