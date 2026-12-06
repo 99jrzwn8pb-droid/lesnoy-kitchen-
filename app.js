@@ -143,12 +143,23 @@
     const yearStart = new Date(Date.UTC(d.getUTCFullYear(),0,1));
     return Math.ceil((((d-yearStart)/86400000)+1)/7);
   }
-  function departmentCalendarCells(department,dates) {
-    return dates.map((date,day) => {
+  function departmentCalendarCells(department,spokenDates) {
+    return spokenDates.map((date,day) => {
       const shift = shiftById(row(department.id,true)[day]);
       const times = shift ? intervalFromLabel(shift.label) : null;
-      return `<td colspan="2" class="group-day shift-cell split-day ${[4,5].includes(day)?'weekend':''}" data-filled="${!!shift}"><button class="cell-button" data-department-cell="${esc(department.id)}" data-day="${day}" aria-label="${esc(department.name)}, ${esc(dateLabel(date,{weekday:'long',day:'numeric',month:'long'}))}: ${esc(shift?.label || 'не заполнено')}"><span class="shift-time time-start" aria-hidden="true">${esc(times?.start || shift?.label || '')}</span><span class="shift-time time-end" aria-hidden="true">${esc(times?.end || shift?.label || '')}</span></button></td>`;
+      return `<td colspan="2" class="group-day shift-cell split-day ${[4,5].includes(day)?'weekend':''}" data-filled="${!!shift}"><button class="cell-button" data-department-cell="${esc(department.id)}" data-day="${day}" aria-label="${esc(department.name)}, ${esc(date)}: ${esc(shift?.label || 'не заполнено')}"><span class="shift-time time-start" aria-hidden="true">${esc(times?.start || shift?.label || '')}</span><span class="shift-time time-end" aria-hidden="true">${esc(times?.end || shift?.label || '')}</span></button></td>`;
     }).join('');
+  }
+  function updateBrushControls() {
+    $('edit-mode').setAttribute('aria-pressed',String(editMode));
+    $('mode-hint').textContent = editMode ? 'Нажмите ячейку и задайте время смены' : brush === null ? 'Выберите смену сверху. Нажатие на пустое место снимает выбор' : brush === '' ? 'Нажимайте смены, которые нужно удалить' : 'Нажмите заполненную ячейку, чтобы изменить или удалить смену';
+    for (const button of $('shift-palette').querySelectorAll('[data-brush]')) {
+      const pressed = String(brush === button.dataset.brush);
+      if (button.getAttribute('aria-pressed') !== pressed) button.setAttribute('aria-pressed', pressed);
+    }
+    const revision = $('revision-picker');
+    const pressed = String(/^ревизия/i.test(shiftById(brush)?.label || ''));
+    if (revision && revision.getAttribute('aria-pressed') !== pressed) revision.setAttribute('aria-pressed',pressed);
   }
   function render() {
     const choices = visibleShifts();
@@ -156,18 +167,18 @@
     $('week-range').textContent = rangeLabel(); $('week-number').textContent = ' / ' + String(weekNumber(state.selectedWeek)).padStart(2,'0');
     $('week-date').value = state.selectedWeek;
     updateHistoryControls();
-    $('edit-mode').setAttribute('aria-pressed',String(editMode));
-    $('mode-hint').textContent = editMode ? 'Нажмите ячейку и задайте время смены' : brush === null ? 'Выберите смену сверху. Нажатие на пустое место снимает выбор' : brush === '' ? 'Нажимайте смены, которые нужно удалить' : 'Нажмите заполненную ячейку, чтобы изменить или удалить смену';
     $('shift-palette').innerHTML = ordinaryShifts().map((s,i) => `<button class="shift-chip" data-brush="${esc(s.id)}" aria-pressed="${brush === s.id}" style="--shift-color:${s.color}" title="${esc(s.label)} · клавиша ${i+1}"><i></i>${esc(s.label)}</button>`).join('') + `<button class="shift-chip" data-brush="" aria-pressed="${brush === ''}" title="Удалять смены нажатием на ячейку" aria-label="Удалить смену"><span class="erase-icon" aria-hidden="true">⌫</span><span>Удалить<span class="weekly-erase-suffix"> смену</span></span></button><button id="revision-picker" class="shift-chip" aria-pressed="${/^ревизия/i.test(shiftById(brush)?.label || '')}" title="Выбрать утреннюю или ночную ревизию">Ревизия ▾</button>`;
+    updateBrushControls();
     const dates = C.weekDates(state.selectedWeek);
+    const spokenDates = dates.map(date => dateLabel(date,{weekday:'long',day:'numeric',month:'long'}));
     $('schedule-head').innerHTML = '<tr class="sheet-title-row"><th class="sheet-title" colspan="16">График кухни &quot;ЛЕСНОЙ&quot;</th></tr><tr class="sheet-days-row"><th class="employee-header" scope="col" rowspan="2">Фамилия Имя сотрудника</th><th scope="col" rowspan="2" class="phone-header">№ телефона</th>' + dates.map((_,i) => `<th scope="colgroup" colspan="2" class="${[4,5].includes(i)?'weekend':''}">${['Понедельник','Вторник','Среда','Четверг','Пятница','Суббота','Воскресенье'][i]}</th>`).join('') + '</tr><tr class="sheet-dates-row">' + dates.map((date,i) => `<th scope="colgroup" colspan="2" class="${[4,5].includes(i)?'weekend':''}">${dateLabel(date,{day:'2-digit',month:'2-digit',year:'numeric'})}</th>`).join('') + '</tr>';
     $('schedule-body').innerHTML = state.departments.map((dep) => {
       const people = state.employees.filter((p) => p.department === dep.id);
-      return `<tr class="department-row"><th colspan="2" scope="rowgroup"><button data-department="${esc(dep.id)}" title="Редактировать цех">${esc(dep.name)}</button></th>${departmentCalendarCells(dep,dates)}</tr>` + (people.length ? people.map((p) => {
+      return `<tr class="department-row"><th colspan="2" scope="rowgroup"><button data-department="${esc(dep.id)}" title="Редактировать цех">${esc(dep.name)}</button></th>${departmentCalendarCells(dep,spokenDates)}</tr>` + (people.length ? people.map((p) => {
         return `<tr><th scope="row" class="employee-cell"><button class="person-button" data-employee="${esc(p.id)}" title="Редактировать сотрудника">${esc(p.name)}</button></th><td class="phone-cell">${p.phone ? `<a href="tel:${esc(p.phone.replace(/[^+\d]/g,''))}">${esc(p.phone)}</a>` : ''}</td>` + row(p.id).map((shiftId,day) => {
           const s = shiftById(shiftId);
           const times = s ? intervalFromLabel(s.label) : null;
-          return `<td colspan="2" class="shift-cell split-day ${[4,5].includes(day)?'weekend':''}" data-filled="${!!s}"><button class="cell-button" data-person="${esc(p.id)}" data-day="${day}" aria-label="${esc(p.name)}, ${esc(dateLabel(dates[day],{weekday:'long',day:'numeric',month:'long'}))}: ${esc(s?.label || 'не заполнено')}"><span class="shift-time time-start" aria-hidden="true">${esc(times?.start || s?.label || '')}</span><span class="shift-time time-end" aria-hidden="true">${esc(times?.end || s?.label || '')}</span></button></td>`;
+          return `<td colspan="2" class="shift-cell split-day ${[4,5].includes(day)?'weekend':''}" data-filled="${!!s}"><button class="cell-button" data-person="${esc(p.id)}" data-day="${day}" aria-label="${esc(p.name)}, ${esc(spokenDates[day])}: ${esc(s?.label || 'не заполнено')}"><span class="shift-time time-start" aria-hidden="true">${esc(times?.start || s?.label || '')}</span><span class="shift-time time-end" aria-hidden="true">${esc(times?.end || s?.label || '')}</span></button></td>`;
         }).join('') + '</tr>';
       }).join('') : `<tr class="empty-department"><td colspan="16"><button class="button subtle small" data-add-department="${esc(dep.id)}">＋ Добавить сотрудника в цех</button></td></tr>`);
     }).join('') + (!state.employees.length ? '<tr class="empty-guide"><td colspan="16"><strong>Добавьте команду</strong><p>Добавьте сотрудников или импортируйте файл команды через меню «Данные». Затем выберите смену сверху и нажимайте пустые ячейки.</p><button class="button primary" data-action="first-employee">＋ Добавить сотрудника</button></td></tr>' : '');
@@ -759,10 +770,10 @@
   document.addEventListener('visibilitychange',cancelShiftHold);
   $('shift-palette').onclick = (event) => {
     if(Date.now()<blockShiftClickUntil){event.preventDefault();event.stopPropagation();return;}
-    if (event.target.closest('#revision-picker')) { if(/^ревизия/i.test(shiftById(brush)?.label || '')){brush=null;editMode=false;render();return;} revisionPicker(shiftId => { brush=shiftId;editMode=false;render(); }); return; }
-    const b = event.target.closest('[data-brush]'); if (b) { brush = brush === b.dataset.brush ? null : b.dataset.brush; editMode = false; render(); }
+    if (event.target.closest('#revision-picker')) { if(/^ревизия/i.test(shiftById(brush)?.label || '')){brush=null;editMode=false;updateBrushControls();return;} revisionPicker(shiftId => { brush=shiftId;editMode=false;updateBrushControls(); }); return; }
+    const b = event.target.closest('[data-brush]'); if (b) { brush = brush === b.dataset.brush ? null : b.dataset.brush; editMode = false; updateBrushControls(); }
   };
-  $('edit-mode').onclick = () => { editMode = !editMode; render(); };
+  $('edit-mode').onclick = () => { editMode = !editMode; updateBrushControls(); };
   $('schedule-body').onclick = (event) => {
     const b = event.target.closest('button'); if (!b) return;
     if (b.hasAttribute('data-person')) { const day = Number(b.dataset.day); if (brush === null && !editMode && !row(b.dataset.person)[day]) return; if (editMode || (brush !== '' && row(b.dataset.person)[day])) cellEditor(b.dataset.person,day); else applyShift(b.dataset.person,day,brush); }
@@ -782,12 +793,12 @@
     if (arrows[event.key]) { event.preventDefault(); const [i,d] = arrows[event.key]; if (people[i] && d>=0 && d<7) focusCell(people[i].id,d,true,people[i].department); }
     else if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); applyShift(personId,day,'',null,department); }
     else if (event.key === 'F2') { event.preventDefault(); cellEditor(personId,day,department); }
-    else if (/^[1-9]$/.test(event.key) && !event.metaKey && !event.ctrlKey) { const s = ordinaryShifts()[Number(event.key)-1]; if (s) { event.preventDefault(); brush = s.id; editMode=false; render(); focusCell(personId,day,false,department); toast('Выбрана смена: ' + s.label); } }
+    else if (/^[1-9]$/.test(event.key) && !event.metaKey && !event.ctrlKey) { const s = ordinaryShifts()[Number(event.key)-1]; if (s) { event.preventDefault(); brush = s.id; editMode=false; updateBrushControls(); focusCell(personId,day,false,department); toast('Выбрана смена: ' + s.label); } }
   };
   $('schedule-body').addEventListener('paste',pasteRange);
   document.addEventListener('click', event => {
     if ($('schedule-panel')?.hidden || event.defaultPrevented || event.target.closest('button,a,input,select,textarea,label,summary,dialog,[role=button]')) return;
-    if (brush !== null || editMode) { brush=null;editMode=false;render(); }
+    if (brush !== null || editMode) { brush=null;editMode=false;updateBrushControls(); }
   });
   document.addEventListener('keydown',(event) => {
     if ($('schedule-panel')?.hidden || event.defaultPrevented || !(event.metaKey || event.ctrlKey) || event.altKey || dialog.open || event.target.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"])')) return;

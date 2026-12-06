@@ -1,9 +1,29 @@
-/* Excel and full-table PNG for the independent monthly timesheet. No network calls. */
+/* Excel and full-table PNG for the independent monthly timesheet. Bundled Excel code loads on demand; data stays in the browser. */
 (function (root, factory) {
   'use strict';
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./timesheet-core.js'), require('./vendor/exceljs-4.4.0.min.js'), null, require('./png.js'));
-  else { const host = root.window || root; host.LesnoyTimesheetIO = factory(host.LesnoyTimesheetCore, host.ExcelJS, host.document || root.document, host.LesnoyPNG); }
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (C, ExcelJS, document, PrintPNG) {
+  if (typeof module === 'object' && module.exports)
+    module.exports = factory(require('./timesheet-core.js'), async () => require('./vendor/exceljs-4.4.0.min.js'), null, require('./png.js'));
+  else {
+    const host = root.window || root, doc = host.document || root.document;
+    // Load the bundled Excel engine only for spreadsheet actions, not to open a schedule.
+    const base = doc?.currentScript?.src || doc?.baseURI;
+    let pending;
+    const loadExcel = () => {
+      if (host.ExcelJS?.Workbook) return Promise.resolve(host.ExcelJS);
+      if (!base) return Promise.reject(new Error('Модуль Excel недоступен.'));
+      if (pending) return pending;
+      const script = doc.createElement('script');
+      script.src = new URL('./vendor/exceljs-4.4.0.min.js', base).href;
+      pending = new Promise((resolve,reject) => {
+        script.onload = () => host.ExcelJS?.Workbook ? resolve(host.ExcelJS) : reject(new Error('Не удалось загрузить Excel.'));
+        script.onerror = () => reject(new Error('Не удалось загрузить Excel. Проверьте подключение и повторите.'));
+        doc.head.appendChild(script);
+      }).catch(error => { pending = null; script.remove(); throw error; });
+      return pending;
+    };
+    host.LesnoyTimesheetIO = factory(host.LesnoyTimesheetCore, loadExcel, doc, host.LesnoyPNG);
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (C, loadExcel, document, PrintPNG) {
   'use strict';
   const MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
   const WEEKDAYS = ['ВС','ПН','ВТ','СР','ЧТ','ПТ','СБ'];
@@ -25,8 +45,7 @@
     return {confirmed:!marker||marker[1]==='confirmed',note:(marker?raw.slice(marker[0].length):raw).slice(0,200)};
   }
   async function exportExcel(book,schedule,month) {
-    if (!ExcelJS) fail('Модуль Excel ещё не загружен.');
-    const d=data(book,schedule,month), n=d.l.days, wb=new ExcelJS.Workbook();
+    const d=data(book,schedule,month), n=d.l.days, ExcelJS=await loadExcel(), wb=new ExcelJS.Workbook();
     wb.creator='ЛЕСНОЙ'; wb.calcProperties.fullCalcOnLoad=true;
     const ws=wb.addWorksheet('Табель '+month,{views:[{state:'frozen',xSplit:2,ySplit:2}],pageSetup:{orientation:'landscape',paperSize:9,fitToPage:true,fitToWidth:1,fitToHeight:0}});
     const widths=[d.l.nameWidth,d.l.roleWidth,...Array(n).fill(d.l.dayWidth),d.l.shiftsWidth,d.l.rateWidth,d.l.payWidth];
@@ -113,8 +132,7 @@
     return [...candidates];
   }
   async function importExcel(arrayBuffer,filename,existingBook,schedule,options={}) {
-    if(!ExcelJS)fail('Модуль Excel ещё не загружен.');
-    const bytes=zipCheck(arrayBuffer),wb=new ExcelJS.Workbook();await wb.xlsx.load(bytes);
+    const bytes=zipCheck(arrayBuffer),ExcelJS=await loadExcel(),wb=new ExcelJS.Workbook();await wb.xlsx.load(bytes);
     const headers=[];
     for(const ws of wb.worksheets){if(ws.rowCount>10000||ws.columnCount>200)fail('Слишком большая таблица Excel.');for(let row=1;row<=Math.min(50,ws.rowCount);row++)for(let first=3;first<=Math.min(20,ws.columnCount);first++)if(ws.getCell(row,first).value===1){let n=1;while(n<31&&ws.getCell(row,first+n).value===n+1)n++;if(n>=28){const label=norm(cellText(ws.getCell(row,first+n)));if(/смен/.test(label))headers.push({ws,row,first,n});}}}
     if(!headers.length||headers.some(h=>h.ws!==headers[0].ws||h.first!==headers[0].first||h.n!==headers[0].n))fail('Не удалось однозначно найти строку дней и столбец смен в Excel.');

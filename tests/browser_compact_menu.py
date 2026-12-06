@@ -222,6 +222,31 @@ def virtual_landscape(page, width):
     assert page.evaluate("JSON.stringify([LesnoySchedule.getState(),LesnoyTimesheet.getBook()])")==baseline
 
 
+def fast_interaction_checks(page):
+    result=page.evaluate("""() => {
+      const q = s=>document.querySelector(s), get=s=>document.querySelector(s).firstElementChild;
+      q('#ts-back').click();
+      const weekly=get('#schedule-body'), weekBefore=JSON.stringify(LesnoySchedule.getState());
+      const weeklyBrush=q('#shift-palette [data-brush]');
+      weeklyBrush.click();
+      const weekPreserved=weekly===get('#schedule-body')&&weeklyBrush.getAttribute('aria-pressed')==='true';
+      weeklyBrush.click();
+      const weekUnchanged=weekBefore===JSON.stringify(LesnoySchedule.getState())&&weeklyBrush.getAttribute('aria-pressed')==='false';
+      q('#ts-open').click();
+      const monthly=get('#ts-table tbody'), monthBefore=JSON.stringify(LesnoyTimesheet.getBook());
+      const monthlyBrush=q('#ts-palette [data-ts-brush="1"]'), mark=q('#ts-green-mark');
+      monthlyBrush.click();
+      const monthPreserved=monthly===get('#ts-table tbody')&&monthlyBrush.getAttribute('aria-pressed')==='true';
+      mark.click();
+      const marked=monthPreserved&&monthly===get('#ts-table tbody')&&mark.getAttribute('aria-pressed')==='true'&&monthlyBrush.getAttribute('aria-pressed')==='false';
+      mark.click();
+      const monthUnchanged=monthBefore===JSON.stringify(LesnoyTimesheet.getBook())&&mark.getAttribute('aria-pressed')==='false';
+      const noStartupExcel=typeof ExcelJS==='undefined'&&!Array.from(document.scripts).some(x=>x.src.includes('/vendor/exceljs'));
+      return {weekPreserved,weekUnchanged,monthPreserved,marked,monthUnchanged,noStartupExcel};
+    }""")
+    assert all(result.values()), result
+
+
 def run(browser,url):
     c=browser.new_context(viewport={'width':390,'height':844},is_mobile=True,has_touch=True);page=c.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.goto(url,wait_until='networkidle')
     # Simulate updating a browser with a user-designed old menu.
@@ -256,6 +281,7 @@ def run(browser,url):
             if monthly:
                 for id in ['ts-png','ts-export','ts-backup','ts-restore','ts-csv','ts-brush-confirmed']:assert not page.locator('#'+id).is_visible()
             verify_data_menu(page,monthly)
+    fast_interaction_checks(page)
     page.locator('#ts-palette [data-ts-brush="1"]').click()
     assert page.locator('#ts-palette [data-ts-brush="1"]').get_attribute('aria-pressed')=='true'
     page.reload(wait_until='networkidle')

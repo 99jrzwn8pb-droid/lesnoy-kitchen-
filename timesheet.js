@@ -60,6 +60,15 @@ function modal(title,html,setup,back=null){
 function actions(label='Сохранить',extra=''){return '<div class="form-actions">'+extra+'<button type="button" class="button" data-ts-close>Отмена</button><button type="submit" class="button primary">'+label+'</button></div>';}
 function setMonth(value){try{T.checkMonth(value);}catch(error){toast(error.message);$('ts-month').value=month;return;}month=value;commit(next=>next.selectedMonth=value,null,false);fillRecurringDraft(month);}
 function heading(day){const date=T.dateOf(month,day),d=new Date(date+'T12:00:00Z').getUTCDay();return{date,label:['Вс','Пн','Вт','Ср','Чт','Пт','Сб'][d]};}
+function updateBrushControls(){
+ markButton.setAttribute('aria-pressed',String(brush==='green-mark'));markButton.style.setProperty('--ts-mark-color','#'+T.MARK_COLORS[markChoice]);markButton.setAttribute('aria-label',brush==='green-mark'?'Цветная отметка: '+marks[markChoice]:'Цветные отметки: цвет не активен');markButton.title='Двойное касание или ↓: палитра и дополнительные смены.';
+ const palette=$('ts-palette');
+ if (!palette.firstElementChild) palette.innerHTML=['1','0.5','1.5','erase'].map(v=>'<button class="shift-chip" data-ts-brush="'+v+'" aria-pressed="'+(brush===v)+'"'+(v==='erase'?' aria-label="Удалить смену" title="Удалить смену"':'')+'>'+(v==='erase'?'<span class="erase-icon" aria-hidden="true">⌫</span>':v.replace('.',','))+'</button>').join('');
+ for(const button of palette.querySelectorAll('[data-ts-brush]')){
+  const pressed=String(brush===button.dataset.tsBrush);
+  if(button.getAttribute('aria-pressed')!==pressed)button.setAttribute('aria-pressed',pressed);
+ }
+}
 function render(){
  const list=people(),count=T.dayCount(month),g=io().layout(month);
  const cols='<col style="width:'+g.nameWidth+'px"><col style="width:'+g.roleWidth+'px">'+Array(count).fill('<col style="width:'+g.dayWidth+'px">').join('')+'<col style="width:'+g.shiftsWidth+'px"><col style="width:'+g.rateWidth+'px"><col style="width:'+g.payWidth+'px">';
@@ -74,7 +83,7 @@ function render(){
  }).join('');
  const empty=list.length?'':'<tr><td colspan="'+(count+5)+'" class="ts-empty"><strong>Загрузите свой табель Excel</strong><p>Сотрудники, должности, смены и ставки сохранятся только в этом браузере.</p><button class="button primary" data-ts-import>Импорт Excel / JSON</button></td></tr>';
  $('ts-table').innerHTML='<colgroup>'+cols+'</colgroup>'+head+'<tbody>'+rows+empty+'</tbody><tfoot><tr class="ts-repeat"><th colspan="2"></th>'+dates+'<th colspan="3"></th></tr><tr><th colspan="2">ФОТ за '+esc(monthName(month))+'</th>'+weekdays+'<th colspan="2">Итого</th><th class="ts-grand-total">'+num(T.monthlyTotal(book,list,month))+'</th></tr></tfoot>';
- markButton.setAttribute('aria-pressed',String(brush==='green-mark'));markButton.style.setProperty('--ts-mark-color','#'+T.MARK_COLORS[markChoice]);markButton.setAttribute('aria-label',brush==='green-mark'?'Цветная отметка: '+marks[markChoice]:'Цветные отметки: цвет не активен');markButton.title='Двойное касание или ↓: палитра и дополнительные смены.';$('ts-month').value=month;$('ts-month-label').textContent=monthName(month);$('ts-palette').innerHTML=['1','0.5','1.5','erase'].map(v=>'<button class="shift-chip" data-ts-brush="'+v+'" aria-pressed="'+(brush===v)+'"'+(v==='erase'?' aria-label="Удалить смену" title="Удалить смену"':'')+'>'+(v==='erase'?'<span class="erase-icon" aria-hidden="true">⌫</span>':v.replace('.',','))+'</button>').join('');
+ $('ts-month').value=month;$('ts-month-label').textContent=monthName(month);updateBrushControls();
  updateHistoryControls();status();if(active)initView();view?.refresh();
 }
 function initView(){if(view||!window.LesnoyTimesheetViewport)return;view=window.LesnoyTimesheetViewport.create({viewport:$('ts-body'),surface:$('ts-surface'),content:$('ts-table'),frozenWidth:335,frozen:$('ts-freeze').checked,headerHeight:()=>$('ts-table').tHead.offsetHeight,onScale:s=>$('ts-zoom-level').textContent=s.percent+'%'});}
@@ -125,7 +134,7 @@ function showMarkPalette(returning=false){
    markChoice=button.dataset.markColor;brush='green-mark';
    const landscapeToggle=$('mobile-menu-toggle');
    if(landscapeToggle?.getAttribute('aria-expanded')==='true'){lastFocus=landscapeToggle;landscapeToggle.click();}
-   closeDialog();render();
+   closeDialog();updateBrushControls();
   });
   lastFocus=markButton;
   (returning?report:body.querySelector('[aria-pressed="true"]'))?.focus();
@@ -348,12 +357,12 @@ markButton.onclick=e=>{
  const now=performance.now();
  if(isTap&&markTap&&now-markTap.at<=MARK_DOUBLE_TAP_MS){
   const before=markTap.brush;
-  markTap=null;brush=before;e.preventDefault();render();openMarkPalette();return;
+  markTap=null;brush=before;e.preventDefault();updateBrushControls();openMarkPalette();return;
  }
  markTap=isTap?{at:now,brush}:null;
- brush=brush==='green-mark'?null:'green-mark';render();
+ brush=brush==='green-mark'?null:'green-mark';updateBrushControls();
 };
-$('ts-palette').onclick=e=>{const b=e.target.closest('[data-ts-brush]');if(b){brush=brush===b.dataset.tsBrush?null:b.dataset.tsBrush;render();}};
+$('ts-palette').onclick=e=>{const b=e.target.closest('[data-ts-brush]');if(b){brush=brush===b.dataset.tsBrush?null:b.dataset.tsBrush;updateBrushControls();}};
 document.addEventListener('lesnoy:schedulechange',updateHistoryControls);
 $('ts-undo-action').onclick=undo;$('ts-redo-action').onclick=redo;$('ts-import-week').onclick=syncOpenWeek;$('sync-timesheet').onclick=syncOpenWeek;$('ts-confirm').onclick=confirmMonth;
 $('ts-export').onclick=exportExcel;$('ts-png').onclick=pngDialog;$('ts-backup').onclick=backupJSON;$('ts-csv').onclick=exportCSV;$('ts-retry-save').onclick=persist;
@@ -365,7 +374,7 @@ $('ts-body').addEventListener('click',e=>{
 });
 $('ts-body').addEventListener('keydown',e=>{const b=e.target.closest('[data-ts-person][data-date]');if(!b)return;const list=people(),row=list.findIndex(p=>p.id===b.dataset.tsPerson),day=Number(b.dataset.date.slice(8)),arrows={ArrowLeft:[row,day-1],ArrowRight:[row,day+1],ArrowUp:[row-1,day],ArrowDown:[row+1,day]};if(arrows[e.key]){e.preventDefault();const[r,d]=arrows[e.key];if(list[r]&&d>=1&&d<=T.dayCount(month))focusCell(list[r].id,T.dateOf(month,d));}else if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();applyCell(b.dataset.tsPerson,b.dataset.date,null);focusCell(b.dataset.tsPerson,b.dataset.date);}else if(e.key==='F2'){e.preventDefault();editCell(b.dataset.tsPerson,b.dataset.date);}});
 $('ts-body').addEventListener('paste',paste);
-document.addEventListener('click',e=>{if(active&&!e.defaultPrevented&&!e.target.closest('button,a,input,select,textarea,label,summary,dialog,[role=button]')&&brush!==null){brush=null;render();}});
+document.addEventListener('click',e=>{if(active&&!e.defaultPrevented&&!e.target.closest('button,a,input,select,textarea,label,summary,dialog,[role=button]')&&brush!==null){brush=null;updateBrushControls();}});
 document.addEventListener('keydown',e=>{
  if(!active||e.defaultPrevented||!(e.metaKey||e.ctrlKey)||e.altKey||dialog.open||e.target.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"])'))return;
  const key=e.key.toLowerCase();
