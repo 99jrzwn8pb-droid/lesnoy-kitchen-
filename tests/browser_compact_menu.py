@@ -79,6 +79,36 @@ def week_grid(page):
     }"""), 'Shift presets fill equal columns above the two secondary tools'
 
 
+def verify_data_menu(page, monthly):
+    before = page.evaluate('JSON.stringify(localStorage)')
+    page.locator('#data-menu').click()
+    dialog = page.locator('#editor-dialog')
+    assert dialog.locator('#employee-search-open').is_visible()
+    assert dialog.get_by_role('button', name='Синхронизация смен').is_visible()
+    assert dialog.locator('[data-month-action=ts-recurring-menu]').count() == int(monthly)
+    assert dialog.locator('details[open]').count() == 0
+    file_button = dialog.locator('[data-month-action=ts-export]' if monthly else '#json-export')
+    assert not file_button.is_visible()
+    dialog.locator('#data-menu-files > summary').click()
+    assert file_button.is_visible()
+    assert dialog.locator('[data-month-action=ts-restore]' if monthly else '#json-import').is_visible()
+    dialog.locator('#data-menu-files > summary').click()
+    dialog.locator('#data-menu-settings > summary').click()
+    assert dialog.locator('#layout-export').is_visible()
+    if monthly:
+        fact = dialog.locator('#menu-fact')
+        assert fact.is_checked()
+        fact.uncheck()
+        assert not page.locator('#ts-brush-confirmed').is_checked()
+        fact.check()
+    dialog.locator('#data-menu-settings > summary').click()
+    dialog.locator('#data-menu-help > summary').click()
+    assert dialog.locator('#help-button').is_visible()
+    assert 'передаёт смены' in dialog.locator('#data-menu-help').inner_text()
+    page.locator('#close-dialog').click()
+    assert page.evaluate('JSON.stringify(localStorage)') == before
+
+
 def zoom_notice(page, monthly):
     viewport = page.locator('#ts-body' if monthly else '#table-scroll')
     strip = page.locator('#month-notice' if monthly else '#week-notice')
@@ -126,7 +156,7 @@ def run(browser,url):
             if not monthly: week_grid(page)
             if monthly:
                 for id in ['ts-png','ts-export','ts-backup','ts-restore','ts-csv','ts-brush-confirmed']:assert not page.locator('#'+id).is_visible()
-                page.locator('#data-menu').click();assert page.locator('[data-month-action=ts-export]').is_visible();assert page.locator('#menu-fact').is_checked();page.locator('#menu-fact').uncheck();assert not page.locator('#ts-brush-confirmed').is_checked();page.locator('#menu-fact').check();page.locator('#close-dialog').click()
+            verify_data_menu(page,monthly)
     page.locator('#ts-palette [data-ts-brush="1"]').click()
     assert page.locator('#ts-palette [data-ts-brush="1"]').get_attribute('aria-pressed')=='true'
     page.reload(wait_until='networkidle')
@@ -141,6 +171,7 @@ def run(browser,url):
         page.mouse.move(0,0)
         glass_controls(page,monthly)
         if not monthly: week_grid(page)
+        verify_data_menu(page,monthly)
         assert page.locator('#ts-body' if monthly else '#table-scroll').bounding_box()['height']>380
         drawer=page.locator('#mobile-menu')
         margin=drawer.evaluate('''e => {

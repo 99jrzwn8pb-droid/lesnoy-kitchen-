@@ -16,6 +16,7 @@ def read_data(page):
 
 def editor(page):
     page.locator('#data-menu').click()
+    page.locator('#data-menu-settings > summary').click()
     page.locator('#layout-settings').click()
     page.locator('[data-layout-done]').wait_for(state='visible')
 
@@ -69,6 +70,7 @@ def run(browser,url,mobile):
     page.locator('[data-layout-done]').focus();page.keyboard.press('Control+z')
     assert read_data(page)==original,'Editor keyboard shortcuts must not undo schedule data'
     page.locator('#data-menu').click()
+    page.locator('#data-menu-settings > summary').click()
     assert 'Выключить' in page.locator('#layout-settings').inner_text()
     page.locator('#layout-settings').click()
     saved=json.loads(page.evaluate(f'localStorage.getItem({json.dumps(KEY)})'));assert len(saved['layouts'])==1
@@ -77,6 +79,7 @@ def run(browser,url,mobile):
     assert page.locator('.menu-layout-hit').count()==0
     assert page.evaluate('LesnoyMenuLayout.getSettings()')==saved
     page.locator('#data-menu').click()
+    page.locator('#data-menu-settings > summary').click()
     with page.expect_download() as exported:
         page.locator('#layout-export').click()
     assert json.loads(Path(exported.value.path()).read_text())==saved

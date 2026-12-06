@@ -29,6 +29,7 @@ def download_file(page, selector, destination):
         if page.locator('#mobile-menu-toggle').is_visible() and not page.locator('#mobile-menu').is_visible():
             page.locator('#mobile-menu-toggle').click()
         page.locator('#data-menu').click()
+        page.locator('#data-menu-files > summary').click()
         selector='[data-month-action="'+selector[1:]+'"]'
     with page.expect_download() as pending:
         page.locator(selector).click()

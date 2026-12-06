@@ -527,11 +527,42 @@
   }
   function dataMenu() {
     const roster = cachedRoster();
-    modal('Данные и помощь',`<div class="menu-buttons"><button id="employee-search-open" class="button">Найти сотрудника</button>${$('private-shift-sync-control')?'<button class="button" data-month-action="private-shift-sync-control">Синхронизация смен</button>':''}<button id="json-export" class="button">↓ Сохранить резервную копию JSON</button><button id="json-import" class="button">↑ Импортировать JSON</button>${roster?'<button id="roster-restore" class="button">↶ Восстановить состав команды</button>':''}<button id="help-button" class="button">Как заполнять график</button>${!$('ts-panel').hidden?'<button class="button" data-month-action="ts-export">Скачать Excel</button><button class="button" data-month-action="ts-backup">Сохранить график и табель JSON</button><button class="button" data-month-action="ts-restore">Импорт Excel / JSON</button><button class="button" data-month-action="ts-csv">Скачать CSV</button><button class="button" data-month-action="ts-recurring-menu">Автозаполнение табеля</button><label class="ts-check menu-fact"><input id="menu-fact" type="checkbox" '+($('ts-brush-confirmed').checked?'checked':'')+'> Заполнять подтверждёнными сменами (факт)</label>':''}${window.LesnoyMenuLayout?'<button id="layout-export" class="button">Скачать расстановку меню</button>':''}${window.LesnoyMenuLayout?.available?'<button id="layout-settings" class="button">'+(window.LesnoyMenuLayout.isEditing()?'Выключить расстановку':'Включить расстановку')+'</button>':''}</div><p class="dialog-note" style="margin-top:20px">Все сотрудники и недели хранятся только в этом браузере. Между iPhone и Mac нет синхронизации: передавайте JSON вручную.<br><br>Резервная копия заменяет все данные. Файл команды добавляет сотрудников и обновляет телефоны, сохраняя уже заполненные смены и недели. Файл графика недели заменяет только указанные строки этой недели, включая пустые дни; другие недели и телефоны сохраняются.<br><br>При очистке данных браузера график будет удалён. Периодически сохраняйте резервную копию. JSON и PNG с телефонами передавайте только тем, кому они предназначены.</p>`,(body) => {
+    const monthly = !$('ts-panel').hidden;
+    const layout = window.LesnoyMenuLayout;
+    const action = (id,label) => '<button class="button" data-month-action="'+id+'">'+label+'</button>';
+    modal('Данные и помощь',`<div class="menu-buttons data-menu-main">
+      <button id="employee-search-open" class="button">Найти сотрудника</button>
+      ${$('private-shift-sync-control')?action('private-shift-sync-control','Синхронизация смен'):''}
+      ${monthly?action('ts-recurring-menu','Автозаполнение табеля'):''}
+    </div>
+    <details class="data-menu-section" id="data-menu-files">
+      <summary>Файлы и резервные копии</summary>
+      <div class="menu-buttons">
+        ${monthly
+          ? action('ts-export','Скачать Excel')+action('ts-csv','Скачать CSV')+action('ts-backup','Сохранить график и табель (JSON)')+action('ts-restore','Импорт Excel / JSON')
+          : '<button id="json-export" class="button">Сохранить копию графика (JSON)</button><button id="json-import" class="button">Импортировать JSON</button>'}
+        ${roster?'<button id="roster-restore" class="button">Восстановить состав команды</button>':''}
+      </div>
+      <p class="dialog-note">Восстановление полной копии заменяет текущие данные. Файлы с телефонами передавайте только тем, кому они предназначены.</p>
+    </details>
+    ${monthly||layout?`<details class="data-menu-section" id="data-menu-settings">
+      <summary>Настройки</summary>
+      <div class="menu-buttons">
+        ${monthly?`<label class="ts-check menu-fact"><input id="menu-fact" type="checkbox" ${$('ts-brush-confirmed').checked?'checked':''}> Заполнять подтверждёнными сменами (факт)</label>`:''}
+        ${layout?'<button id="layout-export" class="button">Скачать расстановку меню</button>':''}
+        ${layout?.available?'<button id="layout-settings" class="button">'+(layout.isEditing()?'Выключить расстановку':'Включить расстановку')+'</button>':''}
+      </div>
+    </details>`:''}
+    <details class="data-menu-section" id="data-menu-help">
+      <summary>Справка</summary>
+      <div class="menu-buttons"><button id="help-button" class="button">Как заполнять график</button></div>
+      <p class="dialog-note">График и табель хранятся в этом браузере. Синхронизация, если она включена, передаёт смены, но не заменяет полную резервную копию.</p>
+    </details>`,(body) => {
       body.querySelector('#employee-search-open').onclick=()=>window.LesnoyEmployeeSearch?.open(modal,closeModal);
-      body.querySelector('#json-export').onclick = exportJSON;
-      if(!$('ts-panel').hidden){body.querySelector('#json-export').hidden=true;body.querySelector('#json-import').hidden=true;}
-      body.querySelector('#json-import').onclick = () => $('import-file').click();
+      const jsonExport = body.querySelector('#json-export');
+      const jsonImport = body.querySelector('#json-import');
+      if (jsonExport) jsonExport.onclick = exportJSON;
+      if (jsonImport) jsonImport.onclick = () => $('import-file').click();
       body.querySelector('#roster-restore')?.addEventListener('click',() => rosterPreview(roster));
       body.querySelector('#help-button').onclick = help;
       body.querySelectorAll('[data-month-action]').forEach(button=>button.onclick=()=>{const target=$(button.dataset.monthAction);closeModal();target.click();});
