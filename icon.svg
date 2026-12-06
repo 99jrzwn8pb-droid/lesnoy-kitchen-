@@ -1,1 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#244c3c"/><path d="M32 8 14 33h11L13 47h17v9h4v-9h17L39 33h11L32 8Z" fill="#faf9f5"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180" viewBox="0 0 180 180" role="img" aria-labelledby="title">
+  <title id="title">ЛЕСНОЙ</title>
+  <defs>
+    <linearGradient id="forest" x1="0" x2="1" y1="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#416e5a"/><stop offset="1" stop-color="#122e25"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="0" x2="0" y1="0" y2="1">
+      <stop stop-color="#fff" stop-opacity=".24"/><stop offset="1" stop-color="#fff" stop-opacity=".05"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#forest)" d="M0 0h180v180H0z"/>
+  <rect x="25" y="25" width="130" height="130" rx="33" fill="url(#glass)" stroke="#d7f0e2" stroke-opacity=".33" stroke-width="1.5"/>
+  <path d="M90 42 61 79h14l-25 34h33v23h14v-23h33l-25-34h14L90 42Z" transform="translate(0 3)" fill="#0c251b" opacity=".22"/>
+  <path d="M90 42 61 79h14l-25 34h33v23h14v-23h33l-25-34h14L90 42Z" fill="#fafcf9"/>
+</svg>
