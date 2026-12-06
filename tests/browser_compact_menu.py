@@ -95,6 +95,8 @@ def visual_seams(page, monthly, drawer=False):
         pairedSurface:drawer||Math.abs(seam)<1 && css(paint).borderBottomLeftRadius==='0px' &&
           css(zoom).borderTopLeftRadius==='0px' && css(zoom).borderTopWidth==='1px' &&
           css(panel).borderTopColor==='rgba(0, 0, 0, 0)',
+        gutterBed:drawer||(css(panel).backgroundColor===css(by('main')).backgroundColor
+          && css(panel).backgroundColor==='rgb(231, 231, 231)'),
         drawerReadable:!drawer||css(by('#mobile-menu')).backgroundImage.includes('0.98')
       };
     }""", {'monthly':monthly,'drawer':drawer})

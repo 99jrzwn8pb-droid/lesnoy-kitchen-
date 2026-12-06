@@ -567,3 +567,17 @@ html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) #shift-palette .s
 .transfer-cell{display:flex;flex-wrap:wrap;justify-content:space-between;gap:3px 10px;padding:6px 0;border-bottom:1px solid #82828229;overflow-wrap:anywhere}
 .transfer-cell>span:last-child{color:#5d5d5d}
 .transfer-preview .form-actions{margin-top:0}
+
+/* Paint the gutters and rounded corners on one neutral bed, never on white. */
+html.sheet-app:not(.custom-menu-layout){
+ --editor-surface:#e7e7e7;
+}
+html.sheet-app:not(.custom-menu-layout):not(.landscape-sheet) main,
+html.sheet-app:not(.custom-menu-layout) main :is(#schedule-panel,#ts-panel){
+ background-color:var(--editor-surface);
+}
+@media(max-width:760px){
+ html.sheet-app:not(.custom-menu-layout) main :is(.week-toolbar,.ts-controls):not(#mobile-menu *){
+  box-shadow:none;
+ }
+}
