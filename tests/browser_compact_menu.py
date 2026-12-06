@@ -83,6 +83,24 @@ def glass_controls(page, monthly):
     assert all(result.values()), result
 
 
+def visual_seams(page, monthly, drawer=False):
+    result = page.evaluate("""({monthly,drawer}) => {
+      const by=s=>document.querySelector(s), css=e=>getComputedStyle(e);
+      const paint=by(monthly?'.ts-paint':'.paint-toolbar'), zoom=by(monthly?'.ts-view-controls':'.table-hint');
+      const panel=by(monthly?'#ts-panel':'#schedule-panel');
+      const palette=by(monthly?'#ts-palette':'#shift-palette');
+      const seam=paint.getBoundingClientRect().bottom-zoom.getBoundingClientRect().top;
+      return {
+        pillsFit:[...palette.querySelectorAll('button')].every(e=>e.scrollWidth<=e.clientWidth+1&&e.clientHeight>=35),
+        pairedSurface:drawer||Math.abs(seam)<1 && css(paint).borderBottomLeftRadius==='0px' &&
+          css(zoom).borderTopLeftRadius==='0px' && css(zoom).borderTopWidth==='1px' &&
+          css(panel).borderTopColor==='rgba(0, 0, 0, 0)',
+        drawerReadable:!drawer||css(by('#mobile-menu')).backgroundImage.includes('0.98')
+      };
+    }""", {'monthly':monthly,'drawer':drawer})
+    assert all(result.values()), result
+
+
 def week_grid(page):
     assert page.evaluate("""() => {
       const palette = document.querySelector('#shift-palette');
@@ -186,6 +204,7 @@ def run(browser,url):
             if width == 390: zoom_notice(page,monthly)
             page.mouse.move(0,0)
             glass_controls(page,monthly)
+            visual_seams(page,monthly)
             if not monthly: week_grid(page)
             if monthly:
                 for id in ['ts-png','ts-export','ts-backup','ts-restore','ts-csv','ts-brush-confirmed']:assert not page.locator('#'+id).is_visible()
@@ -203,6 +222,7 @@ def run(browser,url):
         page.locator('#mobile-menu-toggle').click();geometry(page);organized_rows(page,monthly,True)
         page.mouse.move(0,0)
         glass_controls(page,monthly)
+        visual_seams(page,monthly,True)
         if not monthly: week_grid(page)
         verify_data_menu(page,monthly)
         assert page.locator('#ts-body' if monthly else '#table-scroll').bounding_box()['height']>380

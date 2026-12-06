@@ -487,3 +487,63 @@ html.sheet-app:not(.custom-menu-layout) #mobile-menu :is(.week-toolbar,.ts-contr
  html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) .paint-toolbar #shift-palette:has(>[data-brush=""]:nth-child(3)) .weekly-erase-suffix{display:none}
  html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) .paint-toolbar #shift-palette:has(>[data-brush=""]:nth-child(3))>[data-brush=""]{gap:4px}
 }
+
+/* Quiet chrome around the spreadsheet. Preserve the sheet, its grid and exports. */
+html.sheet-app:not(.custom-menu-layout){
+ --editor-surface:#f1f1f1;
+ --editor-separator:#89898929;
+}
+html.sheet-app:not(.custom-menu-layout) main :is(#schedule-panel,#ts-panel){
+ border-color:transparent;
+}
+html.sheet-app:not(.custom-menu-layout) main :is(.paint-toolbar,.ts-paint):not(#mobile-menu *){
+ border:0;
+ margin-block-start:3px;
+ border-radius:16px 16px 0 0;
+ box-shadow:inset 0 1px 0 #ffffffbf;
+}
+html.sheet-app:not(.custom-menu-layout) main :is(.table-hint,.ts-view-controls):not(#mobile-menu *){
+ border:0;
+ border-block-start:1px solid var(--editor-separator);
+ border-radius:0 0 16px 16px;
+ box-shadow:none;
+}
+html.sheet-app:not(.custom-menu-layout) main :is(.table-bottom,.ts-bottom):not(#mobile-menu *){
+ border-radius:0;
+ border-block-start:1px solid var(--editor-separator);
+ box-shadow:none;
+}
+html.sheet-app:not(.custom-menu-layout) #mobile-menu{
+ /* Keep the glass sheen without the grid and yellow cells showing through the menu. */
+ --panel-glass:linear-gradient(145deg,#edededfa,#e2e2e2f5);
+}
+html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) #shift-palette .shift-chip{
+ font-variant-numeric:tabular-nums;
+}
+html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) #shift-palette .shift-chip>i{
+ flex:0 0 6px;
+ inline-size:6px;
+ block-size:6px;
+}
+@media(max-width:760px){
+ html.sheet-app:not(.custom-menu-layout) main .week-toolbar:not(#mobile-menu *){
+  background:var(--editor-surface);
+  border-radius:16px;
+  box-shadow:none;
+ }
+}
+@media(min-width:375px){
+ html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) .paint-toolbar #shift-palette:has(>[data-brush=""]:nth-child(3))>[data-brush]:not([data-brush=""]){
+  gap:3px;
+  white-space:normal;
+  overflow-wrap:anywhere;
+  line-height:1.12;
+ }
+}
+@media(prefers-reduced-transparency:reduce){
+ html.sheet-app:not(.custom-menu-layout) #mobile-menu{--panel-glass:var(--panel-solid)}
+ html.sheet-app:not(.custom-menu-layout) :is(.paint-toolbar,.ts-paint,.table-hint,.ts-view-controls){
+  -webkit-backdrop-filter:none;
+  backdrop-filter:none;
+ }
+}
