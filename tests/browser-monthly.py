@@ -53,23 +53,43 @@ def print_density(png):
     assert chunks == [(15748, 15748, 1)], "PNG includes valid 400 dpi density"
 
 
+def weekly_png(page, name):
+    preview = page.locator('#png-preview')
+    preview.wait_for(state='visible')
+    raw = bytes(preview.evaluate("""async el => Array.from(new Uint8Array(await (await fetch(el.src)).arrayBuffer()))"""))
+    assert raw.startswith(b"\x89PNG\r\n\x1a\n")
+    path = ARTIFACTS / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(raw)
+    return raw
+
+
 def png_quality_checks(page, mobile, weekly=False):
-    save = "#png-save" if weekly else "#ts-png-download"
-    assert page.locator("#png-print, #png-phones, #ts-png-print").count() == 0
+    if weekly:
+        assert page.locator('#dialog-title').inner_text()=='График сотрудников'
+        assert page.locator('#png-mode-chat').get_attribute('aria-pressed') == 'true'
+        assert page.locator('#png-save').count() == 0
+        assert 'Для максимального качества' not in page.locator('#editor-dialog').inner_text()
+        assert struct.unpack(">I", weekly_png(page, "weekly/chat.png")[16:20])[0] == 1520
+        assert 'Без телефонов' in page.locator('#png-status').inner_text()
+        page.locator('#png-mode-excel').click()
+        data = weekly_png(page, "weekly/print.png")
+        print_density(data)
+        assert struct.unpack(">I", data[16:20])[0] == 4800
+        return
+    save = "#ts-png-download"
+    assert page.locator("#ts-png-print").count() == 0
     page.locator(save).wait_for(state="visible")
-    data = download_file(page, save, ARTIFACTS / ("weekly" if weekly else "monthly") / "print.png")
+    data = download_file(page, save, ARTIFACTS / "monthly/print.png")
     print_density(data)
     width = struct.unpack(">I", data[16:20])[0]
     assert width > 4000, "High quality PNG is automatic on desktop and phone"
     assert page.locator(save).get_attribute("download").endswith("-a4.png")
-    if weekly:
-        assert page.locator('#dialog-title').inner_text()=='График сотрудников'
-    assert page.evaluate("""weekly=>{
-      const dialog=document.querySelector(weekly?'#editor-dialog':'#ts-dialog'),r=e=>e.getBoundingClientRect();
+    assert page.evaluate("""()=>{
+      const dialog=document.querySelector('#ts-dialog'),r=e=>e.getBoundingClientRect();
       const img=dialog.querySelector('.png-preview'),status=dialog.querySelector('.png-preview+.dialog-note'),buttons=dialog.querySelector('.png-actions'),share=buttons.querySelector('button'),save=buttons.querySelector('a');
       return !dialog.innerText.includes('Для печати:') && r(img).bottom<=r(status).top && buttons.firstElementChild===share && share.classList.contains('primary') && !save.classList.contains('primary') && save.classList.contains('small') && share.querySelector('svg') && save.querySelector('svg') && getComputedStyle(share).backgroundImage.includes('61, 61, 61') && !status.innerText.includes('с телефонами');
-    }""",weekly), 'PNG dialog shows size below preview, share first/primary, compact download and both icons'
-
+    }"""), 'Monthly PNG dialog layout stays unchanged'
 
 
 def totals(page, person="demo-a"):
@@ -366,8 +386,9 @@ def landscape_function_checks(page):
     page.locator('[data-show-shift="day"]').click()
     page.locator('#close-dialog').click()
     page.locator('#export-png').click()
-    page.locator('#png-save').wait_for(state='visible')
-    print_density(download_file(page,'#png-save',ARTIFACTS / 'landscape-weekly.png'))
+    assert struct.unpack('>I',weekly_png(page,'landscape-weekly-chat.png')[16:20])[0] == 1520
+    page.locator('#png-mode-excel').click()
+    print_density(weekly_png(page,'landscape-weekly.png'))
     page.locator('#close-dialog').click()
     close_mobile_menu(page)
     page.once('dialog',lambda d:d.accept())

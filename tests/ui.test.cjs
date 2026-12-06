@@ -544,7 +544,7 @@ test('external-tab change freezes writes and calendar boundaries report a useful
   assert.match(h.q('#storage-warning').textContent, /приостановлено/);
 });
 
-test('PNG button automatically exports high quality with phones and no option switches', async t => {
+test('PNG button opens chat mode first and keeps the separate high-quality Excel export', async t => {
   const h = harness(t);
   const person = h.addEmployee(); h.click(h.cell(person, 0));
   let native;
@@ -562,17 +562,23 @@ test('PNG button automatically exports high quality with phones and no option sw
     return canvas;
   };
   h.click('#export-png');
-  for (let i=0; i<100 && h.q('#png-save').hidden; i++) await new Promise(resolve => setTimeout(resolve,10));
-  assert.equal(h.q('#png-save').hidden, false);
-  assert.equal(h.q('#png-preview').hidden, false);
-  assert.match(h.q('#png-save').download, /^lesnoy-grafik-\d{4}-\d{2}-\d{2}-a4\.png$/);
+  const waitImage = async () => {
+    for (let i=0; i<100 && h.q('#png-preview').hidden; i++) await new Promise(resolve => setTimeout(resolve,10));
+    assert.equal(h.q('#png-preview').hidden, false);
+  };
+  await waitImage();
+  assert.equal(h.q('#png-open').hidden, false);
+  assert.equal(h.w.document.querySelector('#png-save'), null);
+  assert.equal(h.q('#png-mode-chat').getAttribute('aria-pressed'),'true');
+  assert.match(h.q('#png-status').textContent, /Без телефонов.*px$/);
+  assert.equal((await native.loadImage(encoded[0])).width,1520);
+  assert.ok(!h.q('#editor-dialog').textContent.includes('Для максимального качества'));
+  h.click('#png-mode-excel');
+  await waitImage();
+  assert.equal(h.q('#png-mode-excel').getAttribute('aria-pressed'),'true');
   assert.match(h.q('#png-status').textContent, /Вся таблица.*px$/);
-  assert.equal(encoded.length, 1);
-  assert.deepEqual([...encoded[0].subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
-  const image = await native.loadImage(encoded[0]);
-  assert.equal(image.width, 4800);
-  assert.equal(h.w.document.querySelector('#png-phones'), null);
-  assert.equal(h.w.document.querySelector('#png-print'), null);
+  assert.equal((await native.loadImage(encoded[1])).width,4800);
+  assert.equal(encoded.length,2);
   h.click('#close-dialog');
   assert.equal(h.q('#editor-dialog').open, false);
 });
@@ -1138,7 +1144,7 @@ test('sharing the rendered PNG sends only the image file without a separate titl
   h.click('#png-share');await new Promise(resolve=>setImmediate(resolve));
   assert.equal(shared.length,1);assert.deepEqual(Object.keys(shared[0]),['files']);
   const file=shared[0].files[0];assert.equal(file.type,'image/png');assert.ok(file.size>100);
-  assert.match(file.name,/\.png$/);assert.deepEqual([...buffers[0].subarray(0,8)],[137,80,78,71,13,10,26,10]);
+  assert.match(file.name,/-chat\.png$/);assert.equal(h.q('#png-open').hidden,true);assert.deepEqual([...buffers[0].subarray(0,8)],[137,80,78,71,13,10,26,10]);
 });
 
 
