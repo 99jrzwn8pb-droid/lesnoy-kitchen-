@@ -305,7 +305,7 @@ if(!loaded.error){const repaired=T.mergeImportedDuplicates(book,schedule());if(J
 updateHistoryControls();
 
 /* Private remote edits: compare selected cells before assigning any changes. */
-function applyRemoteShifts(edits, allowFacts) {
+function applyRemoteShifts(edits, allowFacts, extraOnly=false) {
  if(!storage||dirty||external||loaded.error||dialog.open) return {state:'busy'};
  if(!Array.isArray(edits)||edits.length>500||typeof allowFacts!=='boolean')throw Error('invalid');
  const latest=T.load(storage);
@@ -317,6 +317,7 @@ function applyRemoteShifts(edits, allowFacts) {
   if(!Array.isArray(e)||e.length!==4)throw Error('invalid');
   const [name,date,expected,wanted]=e;
   if(typeof name!=='string'||!valid(expected)||!valid(wanted))throw Error('invalid');
+  if(extraOnly&&(!wanted||![0.5,1,1.5].includes(wanted[0])||wanted[1]!==true))throw Error('invalid');
   T.parseDate(date);
   const hits=roster.filter(p=>p.name===name);
   if(hits.length!==1)throw Error('employee');
@@ -324,13 +325,18 @@ function applyRemoteShifts(edits, allowFacts) {
   if(found.has(key))throw Error('duplicate');
   found.add(key);
   const old=cell(id,date), oldState=old?[old.value,old.confirmed]:null;
+  const same=JSON.stringify(oldState)===JSON.stringify(wanted);
+  const mark=T.markKey(old?.marked);
+  if(extraOnly&&same&&mark==='green')continue; // Safe local retry after a receipt failure.
   if(JSON.stringify(oldState)!==JSON.stringify(expected))throw Error('conflict');
-  if(JSON.stringify(oldState)===JSON.stringify(wanted))continue;
+  if(extraOnly&&mark&&mark!=='green')throw Error('mark');
+  if(extraOnly&&old&&old.value!==wanted[0])throw Error('conflict');
+  if(same&&!extraOnly)continue;
   if(!allowFacts&&(old?.confirmed||wanted?.[1]))throw Error('fact');
   if(wanted===null&&old?.note)throw Error('note');
   const row=next.days[id]||={};
   if(wanted===null){delete row[date];if(next.scheduleSources[id])delete next.scheduleSources[id][date];}
-  else row[date]={value:wanted[0],confirmed:wanted[1],note:old?.note||'',...(old?.marked?{marked:old.marked}:{})};
+  else row[date]={value:wanted[0],confirmed:wanted[1],note:old?.note||'',...(extraOnly?{marked:T.normalizeMark('green')}:old?.marked?{marked:old.marked}:{})};
   changed++;
  }
  if(changed){
@@ -341,7 +347,7 @@ function applyRemoteShifts(edits, allowFacts) {
  return {state:'applied',changed};
 }
 
-window.LesnoyTimesheet={applyRemoteShifts,transferHistoryChoice,runTransferHistory:direction=>{if(transferHistoryChoice(direction))navigateHistory(direction);},clearTransferRedo:()=>{if(future.some(entry=>entry.week)){future.length=0;updateHistoryControls();}},getBook:()=>T.validateBook(book),getMonth:()=>month,open,close,importData,importFile,revealEmployee:button=>view?view.reveal(button):button.scrollIntoView({block:'nearest',inline:'nearest'})};
+window.LesnoyTimesheet={applyRemoteShifts:(edits,allowFacts)=>applyRemoteShifts(edits,allowFacts),applyRemoteExtraShifts:edits=>applyRemoteShifts(edits,true,true),transferHistoryChoice,runTransferHistory:direction=>{if(transferHistoryChoice(direction))navigateHistory(direction);},clearTransferRedo:()=>{if(future.some(entry=>entry.week)){future.length=0;updateHistoryControls();}},getBook:()=>T.validateBook(book),getMonth:()=>month,open,close,importData,importFile,revealEmployee:button=>view?view.reveal(button):button.scrollIntoView({block:'nearest',inline:'nearest'})};
 updateHistoryControls();
 
 /* Scoped draft transfers do not replace the month or modify roster/payroll. */
