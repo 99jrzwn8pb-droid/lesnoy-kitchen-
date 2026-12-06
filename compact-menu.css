@@ -125,10 +125,13 @@ html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) :is(.week-navigat
  padding:2px;
 }
 html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) :is(.week-picker,.ts-month-picker)>.square{
- flex:0 0 34px;
- width:34px;
+ flex:0 0 var(--period-arrow-width,48px);
+ width:var(--period-arrow-width,48px);
  height:34px;
  min-height:34px;
+}
+@media(max-width:365px){
+ html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) :is(.week-picker,.ts-month-picker){--period-arrow-width:44px}
 }
 html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) :is(.week-shortcuts,.ts-month-tools){
  grid-column:1;
@@ -365,4 +368,12 @@ html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) .paint-toolbar #s
  html.sheet-app #mobile-menu-toggle{
   background:var(--control-glass-solid);
  }
+}
+
+/* Only the extra-shift menu item: softened green, half opacity on the fill. */
+html.sheet-app #editor-dialog #dialog-body .data-menu-main [data-month-action="ts-extra-shifts"]{
+ --control-glass:linear-gradient(165deg,hsla(81,22%,88%,.5),hsla(81,22%,82%,.5));
+ --control-glass-hover:linear-gradient(165deg,hsla(81,22%,91%,.5),hsla(81,22%,84%,.5));
+ --control-glass-edge:hsla(81,22%,57%,.24);
+ --control-glass-solid:#e0e5d8;
 }

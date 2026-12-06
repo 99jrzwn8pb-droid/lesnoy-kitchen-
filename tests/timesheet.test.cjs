@@ -435,7 +435,8 @@ test('monthly data menu opens a read-only additional shifts ledger with dates an
  h.click('#ts-back');h.click('#data-menu');assert.equal(h.w.document.querySelector('[data-month-action="ts-extra-shifts"]'),null);
  h.click('#close-dialog');h.click('#ts-open');const old=shared.get(MONTHLY);
  const wages=h.q('.ts-grand-total').textContent;
- h.click('#data-menu');h.click('[data-month-action="ts-extra-shifts"]');
+ h.click('#data-menu');assert.equal(h.q('.data-menu-main').firstElementChild.dataset.monthAction,'ts-extra-shifts');
+ h.click('[data-month-action="ts-extra-shifts"]');
  assert.equal(h.q('#editor-dialog').open,false);
  assert.equal(h.q('#ts-dialog').open,true);
  assert.equal(h.q('#ts-extra-fact').textContent,'1,5');
@@ -509,4 +510,41 @@ test('private extra edits preserve existing notes and reject a different mark or
  assert.equal(h.read().days['test-shift']['2026-11-05'].note,'Сохранить');
  assert.equal(Monthly.markKey(h.read().days['test-shift']['2026-11-05'].marked),'green');
  assert.equal(Monthly.markKey(h.read().days['test-shift']['2026-11-04'].marked),'pink');
+});
+
+test('private rate query requires separate consent and returns only the monthly shift rate, without edits',async t=>{
+ const h=harness(t);
+ const {remoteStep,isCommand}=require(path.join(site,'private-shift-sync.js'));
+ const originalMonth=h.shared.get(MONTHLY), originalWeek=h.shared.get(WEEKLY);
+ const device='3747f287-951f-4ac3-8ceb-d5fef0b921ad';
+ const deviceKey='lesnoy:remote-timesheet-device:v1',consent='lesnoy:remote-shift-rate-consent:v1';
+ h.w.localStorage.setItem(deviceKey,device);
+ h.month('2026-12');h.click('[data-rate="test-shift"]');h.submit('#ts-person-form',{name:'Тестовый повар',role:'Повар',type:'shift',rate:'1543.25'});
+ const before=h.shared.get(MONTHLY);
+ let command={v:4,id:'cf205712-b915-408f-9bea-81461fa630ba',device,expires:new Date(Date.now()+60000).toISOString(),rateQuery:['Тестовый повар','2026-12']};
+ const fetcher=async url=>{
+  if(!url.includes('/contents/'))return {ok:true,json:async()=>({id:1459104420,private:true,visibility:'private',archived:false,default_branch:'main'})};
+  const file=url.split('/').pop().split('?')[0];
+  const data={'timesheet-device.json':{v:1,device},'timesheet-inbox.json':command}[file];
+  return data?{ok:true,json:async()=>({path:file,type:'file',encoding:'base64',sha:'test',content:Buffer.from(JSON.stringify(data)).toString('base64')})}:{status:404};
+ };
+ const run=()=>remoteStep(h.w,h.w.localStorage,fetcher,'github_pat_'+'x'.repeat(30),device);
+ assert.equal(isCommand(command,device),true);
+ assert.equal(isCommand({...command,rateQuery:[['Тестовый повар','2026-12']]},device),false);
+ assert.equal(isCommand({...command,rateQuery:['Тестовый повар','2026-13']},device),false);
+ assert.equal(isCommand({...command,edits:[]},device),false);
+ assert.equal(isCommand({...command,expires:new Date(Date.now()+3600000).toISOString()},device),false);
+ assert.equal(await run(),null);
+ h.w.localStorage.setItem(consent,'another-device');
+ assert.equal(await run(),null);
+ h.w.localStorage.setItem(consent,device);
+ const out=(await run()).last;
+ assert.deepEqual(Object.keys(out).sort(),['at','device','id','section','shiftRate','state','v']);
+ assert.equal(out.section,'shift-rate');assert.equal(out.state,'read');assert.equal(out.shiftRate,1543.25);
+ command={...command,rateQuery:['Тестовый помощник','2026-12']};
+ const nonrate=(await run()).last;
+ assert.equal(nonrate.state,'unavailable');assert.equal('shiftRate' in nonrate,false);
+ assert.equal(h.shared.get('lesnoy:remote-timesheet-result:v1'),undefined);
+ assert.equal(h.shared.get(MONTHLY),before);assert.notEqual(before,originalMonth);
+ assert.equal(h.shared.get(WEEKLY),originalWeek);
 });

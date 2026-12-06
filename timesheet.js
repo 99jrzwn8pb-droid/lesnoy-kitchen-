@@ -347,7 +347,19 @@ function applyRemoteShifts(edits, allowFacts, extraOnly=false) {
  return {state:'applied',changed};
 }
 
-window.LesnoyTimesheet={applyRemoteShifts:(edits,allowFacts)=>applyRemoteShifts(edits,allowFacts),applyRemoteExtraShifts:edits=>applyRemoteShifts(edits,true,true),transferHistoryChoice,runTransferHistory:direction=>{if(transferHistoryChoice(direction))navigateHistory(direction);},clearTransferRedo:()=>{if(future.some(entry=>entry.week)){future.length=0;updateHistoryControls();}},getBook:()=>T.validateBook(book),getMonth:()=>month,open,close,importData,importFile,revealEmployee:button=>view?view.reveal(button):button.scrollIntoView({block:'nearest',inline:'nearest'})};
+/* Single shift rate, same month profile as the extra-shift ledger. No writes. */
+function readRemoteShiftRate(name, requestedMonth){
+ if(!storage||dirty||external||loaded.error)return {state:'busy'};
+ T.checkMonth(requestedMonth);
+ const latest=T.load(storage);
+ if(latest.error||latest.recovered||JSON.stringify(latest.book)!==JSON.stringify(T.validateBook(book)))return {state:'busy'};
+ const matches=people().filter(p=>p.name===name);
+ if(matches.length!==1)return {state:'unavailable'};
+ const p=T.profile(latest.book,matches[0].id,requestedMonth);
+ return p.type==='shift'&&p.rate>0?{state:'read',shiftRate:p.rate}:{state:'unavailable'};
+}
+
+window.LesnoyTimesheet={readRemoteShiftRate,applyRemoteShifts:(edits,allowFacts)=>applyRemoteShifts(edits,allowFacts),applyRemoteExtraShifts:edits=>applyRemoteShifts(edits,true,true),transferHistoryChoice,runTransferHistory:direction=>{if(transferHistoryChoice(direction))navigateHistory(direction);},clearTransferRedo:()=>{if(future.some(entry=>entry.week)){future.length=0;updateHistoryControls();}},getBook:()=>T.validateBook(book),getMonth:()=>month,open,close,importData,importFile,revealEmployee:button=>view?view.reveal(button):button.scrollIntoView({block:'nearest',inline:'nearest'})};
 updateHistoryControls();
 
 /* Scoped draft transfers do not replace the month or modify roster/payroll. */
