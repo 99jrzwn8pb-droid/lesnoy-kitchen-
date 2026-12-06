@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180" viewBox="0 0 180 180" role="img" aria-labelledby="title">
+  <title id="title">ЛЕСНОЙ — график и табель</title>
+  <defs>
+    <linearGradient id="stone" x2="1" y2="1">
+      <stop stop-color="#f8f6f0"/><stop offset="1" stop-color="#d9ddd5"/>
+    </linearGradient>
+    <linearGradient id="glass" x2="1" y2="1">
+      <stop stop-color="#fff" stop-opacity=".85"/><stop offset="1" stop-color="#f7faf4" stop-opacity=".40"/>
+    </linearGradient>
+    <linearGradient id="ink" x2="1" y2="1">
+      <stop stop-color="#2c4a3e"/><stop offset="1" stop-color="#152a23"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#stone)" d="M0 0h180v180H0z"/>
+  <rect x="36" y="46" width="108" height="105" rx="26" fill="#43574b" opacity=".12"/>
+  <rect x="36" y="41" width="108" height="105" rx="26" fill="url(#glass)" stroke="#fff" stroke-opacity=".92" stroke-width="2"/>
+  <path d="M36 67h108M73 40v10m34-10v10" fill="none" stroke="#30493e" stroke-opacity=".32" stroke-width="6" stroke-linecap="round"/>
+  <path d="M89 77 73 97h8l-15 17h18v13h10v-13h18L97 97h8z" fill="url(#ink)"/>
+  <circle cx="124" cy="56" r="5" fill="#dc8043"/>
+</svg>
