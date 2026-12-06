@@ -183,12 +183,65 @@ function navigateHistory(direction){
 }
 function undo(){navigateHistory('undo');}
 function redo(){navigateHistory('redo');}
+function weekTransferSnapshot(){
+ return [storage?.getItem(C.STORAGE_KEY),storage?.getItem(T.STORAGE_KEY)];
+}
 function syncOpenWeek(){
  try{
-  const current=schedule(),week=current.selectedWeek,roster=T.syncWeeklyRoster(book,current),result=T.importWeek(roster.book,current,week);
+  if(external){toast('Табель изменён в другой вкладке. Сначала обновите страницу.');return;}
+  const current=schedule(),week=current.selectedWeek,source=weekTransferSnapshot();
+  const stamp=JSON.stringify([book,current]);
+  const roster=T.syncWeeklyRoster(book,current),result=T.importWeek(roster.book,current,week);
   if(!result.changes.length&&!roster.added){toast('Изменений нет: табель уже соответствует переносу недели.');return;}
-  if(commit(next=>{Object.assign(next,result.book);next.selectedMonth=week.slice(0,7);},'Перенесено черновиков: '+result.added+' · Удалено смен: '+result.removed+(roster.added?' · Сотрудников добавлено: '+roster.added:''),true,week)){month=week.slice(0,7);render();}
- }catch(error){toast('Не удалось перенести неделю: '+error.message);}
+  const dates=C.weekDates(week),months=[...new Set(dates.map(date=>date.slice(0,7)))];
+  const beforePeople=T.employees(book,current),afterPeople=T.employees(result.book,current);
+  const names=new Map(afterPeople.map(p=>[p.id,p.name]));
+  const dateLabel=date=>date.split('-').reverse().join('.');
+  const beforeAfter=value=>value?num(value.value)+' ('+(value.confirmed?'факт':'черновик')+')':'нет смены';
+  const edits=result.changes.filter(x=>JSON.stringify(x.before)!==JSON.stringify(x.after));
+  const groups=[
+   ['Добавятся',edits.filter(x=>!x.before&&x.after)],
+   ['Изменятся',edits.filter(x=>x.before&&x.after)],
+   ['Удалятся',edits.filter(x=>x.before&&!x.after)]
+  ];
+  const deltaLabel=delta=>delta===0?'Без изменений':(delta>0?'+':'−')+money(Math.abs(delta));
+  const payroll=months.map(m=>{
+   const before=T.monthlyTotal(book,beforePeople,m),after=T.monthlyTotal(result.book,afterPeople,m);
+   const delta=(Math.round(after*100)-Math.round(before*100))/100;
+   return '<div class="transfer-payroll-row"><strong>'+esc(monthName(m))+'</strong><span>ФОТ: '+money(before)+' → '+money(after)+'</span><b>'+deltaLabel(delta)+'</b></div>';
+  }).join('');
+  const details=groups.map(([label,rows])=>'<div class="transfer-category"><strong>'+label+'</strong><b>'+num(rows.length)+'</b></div>').join('');
+  const changes=groups.filter(([,rows])=>rows.length).map(([label,rows])=>
+   '<li><strong>'+label+'</strong><ul>'+rows.map(x=>'<li class="transfer-cell"><span>'+esc(names.get(x.id)||x.id)+' · '+dateLabel(x.date)+'</span><span>'+beforeAfter(x.before)+' → '+beforeAfter(x.after)+'</span></li>').join('')+'</ul></li>').join('');
+  const newNames=roster.added?result.book.roster.filter(p=>!book.roster.some(old=>old.id===p.id)).map(p=>p.name):[];
+  const confirmedRemovals=edits.filter(x=>x.before?.confirmed&&!x.after).length;
+  modal('Перенос недели в табель',
+   '<section id="week-transfer-preview" class="transfer-preview"><p class="transfer-period">'+dateLabel(dates[0])+' — '+dateLabel(dates[6])+'</p>'+
+   '<div class="transfer-summary">'+details+'</div><div id="week-transfer-payroll" class="transfer-payroll">'+payroll+'</div>'+
+   (confirmedRemovals?'<p class="transfer-warning" role="note">Будут удалены ранее перенесённые подтверждённые смены: '+num(confirmedRemovals)+'.</p>':'')+
+   '<p class="dialog-note">Новые смены добавятся черновиками и не войдут в оплату до подтверждения. Смены, внесённые отдельно в табель, не перезаписываются.</p>'+
+   (newNames.length?'<p class="dialog-note">Добавятся в список сотрудников: '+newNames.map(esc).join(', ')+'.</p>':'')+
+   (changes?'<details class="transfer-details"'+(edits.length<=5?' open':'')+'><summary>По сотрудникам и датам · '+num(edits.length)+'</summary><ul>'+changes+'</ul></details>':'')+
+   '<div class="form-actions"><button type="button" class="button" data-ts-close>Отмена</button><button type="button" id="week-transfer-apply" class="button primary">Применить</button></div></section>',body=>{
+    $('ts-dialog-close').focus({preventScroll:true});
+    body.querySelector('#week-transfer-apply').onclick=()=>{
+     try{
+      if(external||stamp!==JSON.stringify([book,schedule()])||JSON.stringify(source)!==JSON.stringify(weekTransferSnapshot())){
+       const button=body.querySelector('#week-transfer-apply');
+       if(!body.querySelector('.transfer-stale')){
+        const message=document.createElement('p');message.className='transfer-warning transfer-stale';message.setAttribute('role','alert');
+        message.textContent='Данные изменились после расчёта. Ничего не перенесено. Закройте окно и обновите страницу перед повтором.';
+        button.parentElement.before(message);
+       }
+       button.disabled=true;return;
+      }
+      if(commit(next=>{Object.assign(next,result.book);next.selectedMonth=week.slice(0,7);},'Перенесено черновиков: '+result.added+' · Удалено смен: '+result.removed+(roster.added?' · Сотрудников добавлено: '+roster.added:''),true,week)){
+       month=week.slice(0,7);render();closeDialog();
+      }
+     }catch(error){toast('Не удалось перенести неделю: '+error.message);}
+    };
+   });
+ }catch(error){toast('Не удалось подготовить перенос недели: '+error.message);}
 }
 function cancelOpenWeekTransfer(){
  try{const current=schedule(),week=current.selectedWeek,result=T.cancelWeekTransfer(book,current,week);

@@ -547,3 +547,23 @@ html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) #shift-palette .s
   backdrop-filter:none;
  }
 }
+
+/* Weekly transfer preview: same glass dialog, readable at a phone's width. */
+.transfer-preview{display:grid;gap:12px;min-width:0}
+.transfer-preview :is(p,ul){margin:0}
+.transfer-period{font-weight:600;color:#555}
+.transfer-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.transfer-category,.transfer-payroll{border:1px solid #82828230;border-radius:14px;background:#ffffffa8}
+.transfer-category{display:grid;gap:2px;text-align:center;padding:7px 2px;font-size:12px}
+.transfer-category b{font-size:17px}
+.transfer-payroll-row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:3px 14px;padding:8px 10px;font-size:13px;font-variant-numeric:tabular-nums}
+.transfer-payroll-row+.transfer-payroll-row{border-top:1px solid #82828230}
+.transfer-payroll-row strong{flex-basis:100%}
+.transfer-payroll-row strong::first-letter{text-transform:uppercase}
+.transfer-warning{padding:8px 10px;border-radius:12px;color:#6b3924;background:#f6e5d7;border:1px solid #a56a4138;font-size:13px}
+.transfer-details summary{cursor:pointer;padding:5px 0;font-weight:600;font-size:13px}
+.transfer-details ul{list-style:none;padding:0}
+.transfer-details>ul>li{padding:5px 0;font-size:13px}
+.transfer-cell{display:flex;flex-wrap:wrap;justify-content:space-between;gap:3px 10px;padding:6px 0;border-bottom:1px solid #82828229;overflow-wrap:anywhere}
+.transfer-cell>span:last-child{color:#5d5d5d}
+.transfer-preview .form-actions{margin-top:0}

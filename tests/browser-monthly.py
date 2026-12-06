@@ -201,7 +201,16 @@ def transfer_and_hold_checks(page):
     if page.locator('#shift-palette [data-brush="day"]').get_attribute('aria-pressed')!='true':
         page.locator('#shift-palette [data-brush="day"]').click()
     page.locator(day).click()
+    before_transfer=page.evaluate("JSON.stringify(LesnoyTimesheet.getBook())")
     page.locator('#sync-timesheet').click()
+    preview=page.locator('#week-transfer-preview')
+    assert preview.is_visible() and preview.get_by_text('Без изменений',exact=True).is_visible()
+    assert page.evaluate("JSON.stringify(LesnoyTimesheet.getBook())") == before_transfer
+    assert preview.evaluate('e => e.scrollWidth <= e.clientWidth+1')
+    page.locator('#ts-dialog-close').click()
+    assert page.evaluate("JSON.stringify(LesnoyTimesheet.getBook())") == before_transfer
+    page.locator('#sync-timesheet').click()
+    page.locator('#week-transfer-apply').click()
     assert page.evaluate("LesnoyTimesheet.getBook().days['demo-a']['2026-11-16'].value") == 1
     page.locator('#ts-open').click()
     page.locator('#ts-table [data-ts-person="demo-a"][data-date="2026-11-16"]').click()
@@ -215,12 +224,14 @@ def transfer_and_hold_checks(page):
     page.locator(day).click()
     assert page.evaluate("LesnoyTimesheet.getBook().days['demo-a']['2026-11-16'].value") == 1.5
     page.locator('#sync-timesheet').click()
+    page.locator('#week-transfer-apply').click()
     assert page.evaluate("!LesnoyTimesheet.getBook().days['demo-a']['2026-11-16']")
 
     if page.locator('#shift-palette [data-brush="day"]').get_attribute('aria-pressed')!='true':
         page.locator('#shift-palette [data-brush="day"]').click()
     page.locator(day).click()
     page.locator('#sync-timesheet').click()
+    page.locator('#week-transfer-apply').click()
     weekly=page.evaluate('JSON.stringify(LesnoySchedule.getState().weeks)')
     assert page.locator('#cancel-timesheet-transfer, #ts-cancel-week').count() == 0
     page.locator('#week-undo-action').click()
@@ -336,6 +347,7 @@ def landscape_function_checks(page):
     page.locator('#interval-form button[type=submit]').click()
     menu_click(page,'#week-undo-action')
     page.locator('#sync-timesheet').click()
+    page.locator('#week-transfer-apply').click()
     assert page.locator('#week-undo-action').is_enabled()
     page.locator('#week-undo-action').click()
     assert page.locator('#week-redo-action').is_enabled()

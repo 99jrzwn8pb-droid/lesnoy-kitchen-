@@ -105,10 +105,10 @@ test('fractional confirmed shifts, draft cells, fixed salary, manual pay and und
 
 test('weekly import creates drafts once and preserves a confirmed correction', t=>{
   const h=harness(t), original=h.shared.get(WEEKLY);
-  h.click('#ts-import-week');
+  h.click('#ts-import-week');if(h.w.document.querySelector('#ts-dialog[open] #week-transfer-apply'))h.click('#week-transfer-apply');
   assert.equal(h.read().days['test-shift']['2026-11-16'].confirmed,false);
   h.click(h.cell('test-shift','2026-11-16'));h.submit('#ts-cell-form',{value:'1.5',confirmed:true,note:'Тестовая фактическая смена'});
-  h.click('#ts-import-week');
+  h.click('#ts-import-week');if(h.w.document.querySelector('#ts-dialog[open] #week-transfer-apply'))h.click('#week-transfer-apply');
   assert.deepEqual(h.read().days['test-shift']['2026-11-16'],{value:1.5,confirmed:true,note:'Тестовая фактическая смена'});
   assert.equal(h.shared.get(WEEKLY),original);
 });
@@ -180,13 +180,13 @@ test('weekly sync button transfers only the displayed week without changing week
  const shared=storageFixture(),state=JSON.parse(shared.get(WEEKLY));
  state.weeks['2026-11-09']={'test-shift':['day','day','day','day','day','day','day']};
  shared.set(WEEKLY,JSON.stringify(state));const h=harness(t,shared),before=shared.get(WEEKLY);
- h.click('#ts-back');h.click('#sync-timesheet');
+ h.click('#ts-back');h.click('#sync-timesheet');if(h.w.document.querySelector('#ts-dialog[open] #week-transfer-apply'))h.click('#week-transfer-apply');
  assert.equal(h.q('#schedule-panel').hidden,false);
  assert.equal(h.read().days['test-shift']['2026-11-16'].value,1);
  assert.equal(h.read().days['test-shift']['2026-11-16'].confirmed,false);
  assert.equal(h.read().days['test-shift']['2026-11-09'],undefined);
  assert.equal(Monthly.totals(h.read(),'test-shift','2026-11').amount,0);
- const saved=shared.get(MONTHLY);h.click('#sync-timesheet');assert.equal(shared.get(MONTHLY),saved);
+ const saved=shared.get(MONTHLY);h.click('#sync-timesheet');if(h.w.document.querySelector('#ts-dialog[open] #week-transfer-apply'))h.click('#week-transfer-apply');assert.equal(shared.get(MONTHLY),saved);
  assert.equal(shared.get(WEEKLY),before);
 });
 
@@ -199,7 +199,7 @@ test('startup merges an imported zero-rate typo duplicate and persists its archi
  assert.equal(h.read().aliases['test-shift'],'excel_1');assert.equal(h.read().days['test-shift'],undefined);
  assert.equal(h.read().days.excel_1['2026-11-17'].value,1);assert.ok(h.read().mergedRows['test-shift']);
  assert.equal(h.w.document.querySelector('#ts-table [data-rate="test-shift"]'),null);
- h.click('#ts-import-week');assert.equal(h.read().roster.length,2);assert.equal(h.read().roster.filter(p=>p.id==='excel_1').length,1);assert.equal(h.read().days.excel_1['2026-11-16'].value,1);
+ h.click('#ts-import-week');if(h.w.document.querySelector('#ts-dialog[open] #week-transfer-apply'))h.click('#week-transfer-apply');assert.equal(h.read().roster.length,2);assert.equal(h.read().roster.filter(p=>p.id==='excel_1').length,1);assert.equal(h.read().days.excel_1['2026-11-16'].value,1);
  const reloaded=harness(t,shared);assert.equal(reloaded.read().aliases['test-shift'],'excel_1');
  assert.equal(reloaded.w.document.querySelector('#ts-table [data-rate="test-shift"]'),null);
 });
@@ -214,7 +214,7 @@ test('monthly background click clears selection and cannot accidentally paint a 
 
 test('repeat weekly sync removes a confirmed manually edited transferred cell after reload and preserves independent facts',t=>{
  const shared=storageFixture(),h=harness(t,shared);
- h.click('#ts-import-week');
+ h.click('#ts-import-week');if(h.w.document.querySelector('#ts-dialog[open] #week-transfer-apply'))h.click('#week-transfer-apply');
  h.click(h.cell('test-shift','2026-11-16'));
  h.submit('#ts-cell-form',{value:'1,5',confirmed:true,note:'Изменено вручную'});
  h.click('[data-ts-brush="1"]');h.click(h.cell('test-shift','2026-11-18'));
@@ -223,7 +223,7 @@ test('repeat weekly sync removes a confirmed manually edited transferred cell af
  const reload=harness(t,shared);reload.click('#ts-back');reload.click('#shift-palette [data-brush=""]');
  reload.click('#schedule-body [data-person="test-shift"][data-day="0"]');
  assert.equal(reload.read().days['test-shift']['2026-11-16'].value,1.5,'Deletion waits for the explicit sync button');
- reload.click('#sync-timesheet');
+ reload.click('#sync-timesheet');if(reload.w.document.querySelector('#ts-dialog[open] #week-transfer-apply'))reload.click('#week-transfer-apply');
  assert.equal(reload.read().days['test-shift']['2026-11-16'],undefined);
  assert.equal(reload.read().days['test-shift']['2026-11-18'].value,.5);
  assert.equal(Monthly.totals(reload.read(),'test-shift','2026-11').amount,600);
@@ -236,10 +236,10 @@ test('both arrow pairs share one atomic transfer with exact redo and interleaved
  const data=({updatedAt,...book})=>book;
  h.click('#ts-back');
  assert.equal(h.w.document.querySelector('#cancel-timesheet-transfer, #ts-cancel-week'),null);
- h.click('#sync-timesheet');const transferred=h.read();
+ h.click('#sync-timesheet');if(h.w.document.querySelector('#ts-dialog[open] #week-transfer-apply'))h.click('#week-transfer-apply');const transferred=h.read();
  assert.equal(transferred.days['test-shift']['2026-11-16'].value,1);
  assert.equal(transferred.days['test-salary']['2026-11-17'].value,1);
- h.click('#sync-timesheet'); // no-op must not add another history step
+ h.click('#sync-timesheet');if(h.w.document.querySelector('#ts-dialog[open] #week-transfer-apply'))h.click('#week-transfer-apply'); // no-op must not add another history step
  const originalWeek=h.w.LesnoySchedule.getState().weeks['2026-11-16']['test-shift'][0];
  h.click('#shift-palette [data-brush=""]');
  h.click('#schedule-body [data-person="test-shift"][data-day="0"]');
@@ -255,7 +255,7 @@ test('both arrow pairs share one atomic transfer with exact redo and interleaved
 
 test('saved transfer can be cancelled by the left arrow after reload and exactly restored by the right arrow',t=>{
  const shared=storageFixture(),h=harness(t,shared);
- h.click('#ts-import-week');
+ h.click('#ts-import-week');if(h.w.document.querySelector('#ts-dialog[open] #week-transfer-apply'))h.click('#week-transfer-apply');
  h.click(h.cell('test-shift','2026-11-16'));
  h.submit('#ts-cell-form',{value:'1,5',confirmed:true,note:'Ручная правка переноса'});
  h.click('[data-ts-brush="1"]');h.click(h.cell('test-shift','2026-11-18'));
@@ -276,7 +276,7 @@ test('saved transfer can be cancelled by the left arrow after reload and exactly
 
 test('graph arrows never undo a transfer past newer timesheet edits or overwrite another tab',t=>{
  const h=harness(t);
- h.click('#ts-import-week');
+ h.click('#ts-import-week');if(h.w.document.querySelector('#ts-dialog[open] #week-transfer-apply'))h.click('#week-transfer-apply');
  h.click('[data-ts-brush="1"]');h.click(h.cell('test-shift','2026-11-18'));
  h.click('#ts-back');assert.equal(h.q('#week-undo-action').disabled,true);
  h.click('#ts-open');h.click('#ts-undo-action'); // undo the later edit first
@@ -603,11 +603,11 @@ test('timesheet has no add button, and explicit weekly sync adds an unassigned g
  const h=harness(t,shared);
  assert.equal(h.w.document.querySelector('#ts-addemployee,[data-ts-add]'),null);
  assert.equal(h.read().roster.some(x=>x.id==='rookie'),false);
- h.click('#ts-import-week');
+ h.click('#ts-import-week');if(h.w.document.querySelector('#ts-dialog[open] #week-transfer-apply'))h.click('#week-transfer-apply');
  assert.equal(h.read().roster.filter(x=>x.id==='rookie').length,1);
  assert.equal(h.read().days.rookie,undefined);
  assert.equal(Monthly.profile(h.read(),'rookie','2026-11').rate,0);
- h.click('#ts-import-week');
+ h.click('#ts-import-week');if(h.w.document.querySelector('#ts-dialog[open] #week-transfer-apply'))h.click('#week-transfer-apply');
  assert.equal(h.read().roster.filter(x=>x.id==='rookie').length,1);
 });
 
@@ -691,4 +691,61 @@ test('color button becomes active on selection, goes inactive after a tap, and o
  h.q('#ts-dialog').dispatchEvent(e);
  assert.equal(e.defaultPrevented,true);
  assert.equal(h.q('#ts-dialog-title').textContent,'Цвет отметки');
+});
+
+test('transfer preview lists draft additions but writes nothing until Apply', t=>{
+ const h=harness(t),before=h.shared.get(MONTHLY),weekly=h.shared.get(WEEKLY);
+ h.click('#ts-import-week');
+ assert.equal(h.shared.get(MONTHLY),before);
+ assert.match(h.q('#week-transfer-preview').textContent,/Добавятся2Изменятся0Удалятся0/);
+ assert.match(h.q('.transfer-details').textContent,/Тестовый повар · 16\.11\.2026/);
+ assert.match(h.q('#week-transfer-payroll').textContent,/Без изменений/);
+ h.click('#ts-dialog-close');assert.equal(h.shared.get(MONTHLY),before);
+ h.click('#ts-import-week');h.click('#week-transfer-apply');
+ assert.equal(h.read().days['test-shift']['2026-11-16'].confirmed,false);
+ assert.equal(h.shared.get(WEEKLY),weekly);
+ h.click('#ts-undo-action');assert.equal(h.read().days['test-shift']?.['2026-11-16'],undefined);
+});
+
+test('preview warns about a confirmed deletion and reports exact payroll separately for both months', t=>{
+ const shared=storageFixture(),s=JSON.parse(shared.get(WEEKLY));
+ s.selectedWeek='2026-11-30';
+ s.weeks[s.selectedWeek]={'test-shift':['day','day','','','','','']};
+ let b=Monthly.importWeek(JSON.parse(shared.get(MONTHLY)),s,s.selectedWeek).book;
+ b.days['test-shift']['2026-11-30'].confirmed=true;
+ b.days['test-shift']['2026-12-01'].confirmed=true;
+ b.days['test-shift']['2026-12-01'].value=1.5;
+ b.days['test-shift']['2026-12-02']={value:.5,confirmed:true,note:'Внесено отдельно'};
+ s.weeks[s.selectedWeek]['test-shift'].fill('');
+ shared.set(WEEKLY,JSON.stringify(s));shared.set(MONTHLY,JSON.stringify(b));
+ const h=harness(t,shared),before=shared.get(MONTHLY);
+ h.click('#ts-back');h.click('#sync-timesheet');
+ const payroll=[...h.w.document.querySelectorAll('.transfer-payroll-row')];
+ assert.equal(payroll.length,2);
+ assert.match(payroll[0].textContent,/ноябрь 2026.*−1\s?200/);
+ assert.match(payroll[1].textContent,/декабрь 2026.*−1\s?800/);
+ assert.match(h.q('.transfer-warning').textContent,/подтверждённые смены: 2/);
+ assert.equal(shared.get(MONTHLY),before);
+ h.click('#week-transfer-apply');
+ assert.equal(h.read().days['test-shift']['2026-11-30'],undefined);
+ assert.equal(h.read().days['test-shift']['2026-12-01'],undefined);
+ assert.equal(h.read().days['test-shift']['2026-12-02'].value,.5);
+});
+
+test('stale preview cannot write to newer storage or use a changed week',t=>{
+ for(const key of [WEEKLY,MONTHLY]){
+  const h=harness(t),before=h.shared.get(MONTHLY);
+  h.click('#ts-import-week');
+  if(key===WEEKLY)h.click('#next-week');
+  else {
+   const other=h.read();other.days['test-shift']={'2026-11-23':{value:1,confirmed:true,note:'Позже'}};
+   h.shared.set(MONTHLY,JSON.stringify(other));
+  }
+  const expected=h.shared.get(MONTHLY);
+  if(key===WEEKLY)assert.equal(expected,before);
+  h.click('#week-transfer-apply');
+  assert.equal(h.shared.get(MONTHLY),expected);
+  assert.equal(h.q('#week-transfer-apply').disabled,true);
+  assert.match(h.q('.transfer-stale').textContent,/Ничего не перенесено/);
+ }
 });
