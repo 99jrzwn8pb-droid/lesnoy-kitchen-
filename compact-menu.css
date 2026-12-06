@@ -410,3 +410,48 @@ html.sheet-app :is(#editor-dialog,#ts-dialog):focus{
  outline:none;
  -webkit-tap-highlight-color:transparent;
 }
+
+
+/* Trim unused space without shrinking the tap targets. Editing tools stay together. */
+html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) .ts-controls{
+ grid-template-columns:minmax(0,1fr) max-content;
+}
+html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) .ts-controls .ts-month-picker{grid-column:1;grid-row:1}
+html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) .ts-controls .ts-actions{grid-column:2;grid-row:1}
+html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) .ts-controls .ts-month-label{
+ white-space:normal;
+ line-height:1.15;
+}
+html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) .ts-paint{
+ grid-template-columns:var(--toolbar-hit) minmax(0,1fr) var(--toolbar-history);
+}
+html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) .ts-paint #ts-green-mark{
+ margin:0;width:var(--toolbar-hit);min-width:var(--toolbar-hit);
+ height:var(--toolbar-hit);min-height:var(--toolbar-hit);border-radius:var(--toolbar-round);
+ flex:0 0 var(--toolbar-hit);
+}
+@media(min-width:761px){
+ html.sheet-app:not(.custom-menu-layout) main .ts-controls:not(#mobile-menu *){grid-template-columns:minmax(230px,380px) 1fr max-content}
+ html.sheet-app:not(.custom-menu-layout) main .ts-controls .ts-actions:not(#mobile-menu *){grid-column:3}
+}
+@media(max-width:760px){
+ html.sheet-app:not(.custom-menu-layout) main :is(.week-toolbar,.ts-controls,.paint-toolbar,.ts-paint,.table-hint,.ts-view-controls){
+  padding-block:3px;--toolbar-space:4px;
+ }
+ html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) .week-toolbar .week-shortcuts :is(#today,#copy-week,#paste-week){
+  flex:1 1 0;min-width:var(--toolbar-hit);max-width:76px;
+ }
+}
+html.sheet-app:not(.custom-menu-layout) #mobile-menu :is(.week-toolbar,.ts-controls,.paint-toolbar,.ts-paint,.table-hint,.ts-view-controls){
+ padding-block:3px;--toolbar-space:4px;
+}
+@media(min-width:375px){
+ html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) .paint-toolbar #shift-palette:has(>[data-brush=""]:nth-child(3)){
+  grid-template-columns:repeat(4,minmax(0,1fr));
+ }
+ html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) .paint-toolbar #shift-palette:has(>[data-brush=""]:nth-child(3))>:is(.shift-chip,#revision-picker){
+  grid-column:auto;white-space:nowrap;overflow-wrap:normal;padding-inline:3px;
+ }
+ html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) .paint-toolbar #shift-palette:has(>[data-brush=""]:nth-child(3)) .weekly-erase-suffix{display:none}
+ html.sheet-app:not(.custom-menu-layout) :is(main,#mobile-menu) .paint-toolbar #shift-palette:has(>[data-brush=""]:nth-child(3))>[data-brush=""]{gap:4px}
+}

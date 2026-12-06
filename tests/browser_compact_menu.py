@@ -24,12 +24,12 @@ def organized_rows(page, monthly, drawer=False):
       const eq=(a,b)=>Math.abs(a-b)<2;
       const pair=r(monthly?'#ts-undo':'#undo'), left=r(monthly?'#ts-undo-action':'#week-undo-action'), right=r(monthly?'#ts-redo-action':'#week-redo-action');
       const brush=r(monthly?'#ts-palette':'#shift-palette'), action=r(monthly?'#ts-confirm':'#edit-mode'), transfer=r(monthly?'#ts-import-week':'#sync-timesheet');
-      const date=r(monthly?'.ts-month-picker':'.week-picker'), tools=r(monthly?'.ts-month-tools':'.week-shortcuts');
+      const date=r(monthly?'.ts-month-picker':'.week-picker'), tools=r(monthly?'#ts-green-mark':'.week-shortcuts');
       const bar=r(monthly?'.ts-controls':'.week-toolbar');
-      const narrow=innerWidth<761||drawer, shortMonth=monthly&&innerWidth<=365&&!drawer;
-      const rowFits=[date,tools,transfer].every(x=>x.left>=bar.left-1&&x.right<=bar.right+1);
-      const navigation=shortMonth
-        ? eq(date.top,transfer.top)&&tools.top>=date.bottom-1
+      const narrow=innerWidth<761||drawer;
+      const rowFits=(monthly?[date,transfer]:[date,tools,transfer]).every(x=>x.left>=bar.left-1&&x.right<=bar.right+1);
+      const navigation=monthly
+        ? eq((date.top+date.bottom)/2,(transfer.top+transfer.bottom)/2)&&eq(tools.top,action.top)&&tools.right<=action.left+1
         : narrow ? tools.top>=date.bottom-1&&eq(tools.top,transfer.top) : eq(tools.top,transfer.top)&&date.bottom>tools.top;
       const close=drawer?r('#mobile-menu-toggle'):null, header=drawer?r('#mobile-menu .top-actions'):null;
       return {
@@ -72,6 +72,8 @@ def week_grid(page):
       const revision = bounds(palette.querySelector('#revision-picker'));
       const near = (x,y)=>Math.abs(x-y)<1;
       const first=items.slice(0,3);
+      const inLine=items.length===2&&innerWidth>=375;
+      if(inLine)return [...items,erase,revision].every(item=>near(item.top,first[0].top)&&near(item.width,first[0].width)) && first[1].right<erase.left&&erase.right<revision.left;
       return first.length>0 && getComputedStyle(palette).display==='grid' &&
         first.every(item=>near(item.top,first[0].top)&&near(item.width,first[0].width)) &&
         items.every(item=>item.bottom < erase.top) && near(erase.top,revision.top) &&
