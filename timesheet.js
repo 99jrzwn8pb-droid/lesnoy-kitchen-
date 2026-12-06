@@ -13,8 +13,8 @@ const loaded=T.load(storage);
 let book=loaded.book,month=book.selectedMonth,active=false,dirty=false,external=false,history=[],future=[],brush=null,view;
 let warning=loaded.error||'',exportURL,exportSequence=0,importSequence=0,lastFocus,weeklyPNG,oldStatus;
 const dialog=$('ts-dialog');
-const marks={green:'Доп смена',blue:'Голубой',lilac:'Сиреневый',pink:'Доставить смену'};
-const paletteMarkKeys=['green','pink'];
+const marks={green:'Доп смена',blue:'Голубой',lilac:'Сиреневый',pink:'Доставить смену',ng:'НГ'};
+const paletteMarkKeys=['green','pink','ng'];
 let markChoice='green';
 const markButton=$('ts-green-mark');
 markButton.setAttribute('aria-haspopup','dialog');
@@ -75,26 +75,34 @@ function close(){rememberView('schedule');if(!active)return;active=false;$('ts-p
 function applyCell(id,date,value,confirmed,note){return commit(next=>{const row=next.days[id]||={};if(value===null)delete row[date];else row[date]={value,confirmed,note:note||'',...(row[date]?.marked?{marked:row[date].marked}:{})};});}
 function focusCell(id,date){const b=$('ts-table').querySelector('[data-ts-person="'+id+'"][data-date="'+date+'"]');if(b){b.focus({preventScroll:true});view?.reveal(b);}}
 function toggleColorMark(id,date){if(!cell(id,date)){toast('Сначала поставь смену в эту ячейку.');return;}commit(next=>{const x=next.days[id][date];if(T.markKey(x.marked)===markChoice)delete x.marked;else x.marked=T.normalizeMark(markChoice);});focusCell(id,date);}
-function openExtraShifts(){
- if(!active)return;
- const summary=T.extraShiftSummary(book,people(),month);
+function extraShiftSection(summary,ng=false){
+ const prefix=ng?'ts-ng':'ts-extra';
+ const heading=ng?'НГ':'Зелёные допсмены';
+ const lineLabel=ng?'Смен НГ':'Допсмен';
  const dates=cells=>cells.map(x=>Number(x.date.slice(-2))+'-е: '+num(x.value)).join(' · ');
  const rows=summary.rows.map(row=>{
-  const rate=row.rate!==null?money(row.rate)+' / смена':row.isSalary?'Оклад · ставка допсмены не задана':'Ставка не задана';
+  const rate=row.rate!==null?money(row.rate)+' / смена':row.isSalary?'Оклад · ставка за смену не задана':'Ставка не задана';
   return '<li class="ts-extra-person"><div class="ts-extra-person-head"><div><strong>'+esc(row.name)+'</strong><small>'+esc(rate)+'</small></div>'+
    (row.facts.length?'<strong class="ts-extra-amount">'+(row.amount===null?'Не рассчитано':esc(money(row.amount)))+'</strong>':'')+'</div>'+
-   (row.facts.length?'<p><b>Допсмен: '+num(row.confirmedShifts)+'</b><br>'+esc(dates(row.facts))+'</p>':'')+
+   (row.facts.length?'<p><b>'+lineLabel+': '+num(row.confirmedShifts)+'</b><br>'+esc(dates(row.facts))+'</p>':'')+
    (row.drafts.length?'<p><b>Черновики: '+num(row.draftShifts)+'</b><br>'+esc(dates(row.drafts))+'</p>':'')+'</li>';
  }).join('');
  const payable=summary.rows.some(row=>row.facts.length&&row.amount!==null);
  const total=summary.unpricedPeople&&!payable?'Не рассчитано':money(summary.amount);
+ return '<section class="ts-extra-group'+(ng?' ts-extra-ng':'')+'" aria-labelledby="'+prefix+'-title"><h3 id="'+prefix+'-title">'+heading+'</h3>'+
+  '<div class="ts-extra-totals"><span>Факт <b id="'+prefix+'-fact">'+num(summary.confirmedShifts)+'</b></span>'+
+  '<span>Черновики <b id="'+prefix+'-draft">'+num(summary.draftShifts)+'</b></span></div>'+
+  (rows?'<ul class="ts-extra-list" aria-label="По сотрудникам">'+rows+'</ul>':'<p class="dialog-note">'+(ng?'В этом месяце пока нет отметок «НГ».':'В этом месяце пока нет зелёных отметок на сменах.')+'</p>')+
+  '<p class="ts-extra-total-pay"><strong>'+(summary.unpricedPeople?(ng?'Итого НГ по известным ставкам':'Итого по известным ставкам'):(ng?'Итого за НГ':'Итого за допсмены'))+'</strong><b id="'+prefix+'-pay">'+esc(total)+'</b></p>'+
+  (summary.unpricedPeople?'<p class="dialog-note">В сумму не вошли сотрудники без ставки за смену: '+num(summary.unpricedPeople)+'.</p>':'')+'</section>';
+}
+function openExtraShifts(){
+ if(!active)return;
+ const list=people();
+ const regular=T.extraShiftSummary(book,list,month),ng=T.extraShiftSummary(book,list,month,'ng');
  modal('Дополнительные смены','<p class="ts-extra-month">'+esc(monthName(month))+'</p>'+
-  '<div class="ts-extra-totals"><span>Факт <b id="ts-extra-fact">'+num(summary.confirmedShifts)+'</b></span>'+
-  '<span>Черновики <b id="ts-extra-draft">'+num(summary.draftShifts)+'</b></span></div>'+
-  (rows?'<ul class="ts-extra-list" aria-label="По сотрудникам">'+rows+'</ul>':'<p class="dialog-note">В этом месяце пока нет зелёных отметок на сменах.</p>')+
-  '<p class="ts-extra-total-pay"><strong>'+(summary.unpricedPeople?'Итого по известным ставкам':'Итого за допсмены')+'</strong><b id="ts-extra-pay">'+esc(total)+'</b></p>'+
-  (summary.unpricedPeople?'<p class="dialog-note">В сумму не вошли сотрудники без ставки за допсмену: '+num(summary.unpricedPeople)+'.</p>':'')+
-  '<p class="dialog-note">Сумма только за подтверждённые зелёные смены. Сводка не меняет общий итог и ФОТ.</p>');
+   extraShiftSection(regular)+extraShiftSection(ng,true)+
+   '<p class="dialog-note">Суммы только за подтверждённые смены. «НГ» не входит в итог зелёных допсмен. Сводка не меняет общий итог и ФОТ.</p>');
 }
 
 function openMarkPalette(){

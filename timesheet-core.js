@@ -8,7 +8,7 @@
   'use strict';
   const STORAGE_KEY = 'lesnoy-kitchen:timesheet:v1';
   const BACKUP_KEY = STORAGE_KEY + ':backup';
-  const MARK_COLORS = Object.freeze({green:'E2ECCF', blue:'DCEBFA', lilac:'EAE0F4', pink:'F5DDE5'});
+  const MARK_COLORS = Object.freeze({green:'E2ECCF', blue:'DCEBFA', lilac:'EAE0F4', pink:'F5DDE5', ng:'D9C7F3'});
   function normalizeMark(value) {
     if (value === true || value === 'green') return true;
     return typeof value === 'string' && Object.prototype.hasOwnProperty.call(MARK_COLORS,value) ? value : null;
@@ -302,9 +302,10 @@
     const override = book.overrides[id] && book.overrides[id][month];
     return { shifts: decimalNumber(shifts), totalShifts: decimalNumber(shifts), drafts: drafts.length, draftShifts: decimalNumber(draft), amount: (override === undefined ? automaticCents : cents(decimal(override))) / 100, automaticAmount: automaticCents / 100, override, profile: p };
   }
-  // The green ledger is a read-only projection of existing timesheet cells.
-  function extraShiftSummary(book, people, month) {
+  // Each payable mark has its own read-only summary.
+  function extraShiftSummary(book, people, month, category='green') {
     checkMonth(month);
+    if(category!=='green'&&category!=='ng')fail('Неизвестный вид дополнительных смен.');
     const rows = [], allFacts = [], allDrafts = [], seen = new Set();
     const sum = cells => sumDecimal(cells.map(x => x.value));
     const days = dayCount(month);
@@ -318,7 +319,7 @@
       for (let day = 1; day <= days; day++) {
         const date = month + '-' + String(day).padStart(2,'0');
         const cell = row[date];
-        if (!cell || markKey(cell.marked) !== 'green' || !(cell.value > 0)) continue;
+        if (!cell || markKey(cell.marked) !== category || !(cell.value > 0)) continue;
         (cell.confirmed ? facts : drafts).push({date,value:cell.value});
       }
       if (!facts.length && !drafts.length) continue;

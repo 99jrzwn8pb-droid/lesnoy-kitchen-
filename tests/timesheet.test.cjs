@@ -328,7 +328,7 @@ test('data menus omit employee search; date highlight and colored marking still 
   const wages=Monthly.monthlyTotal(h.read(),Monthly.employees(h.read(),fixture()),'2026-11');
   h.q('#ts-green-mark').dispatchEvent(new h.w.KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true,cancelable:true}));
   const choices=[...h.w.document.querySelectorAll('#ts-dialog [data-mark-color]')].map(button=>[button.dataset.markColor,button.textContent.trim()]);
-  assert.deepEqual(choices,[['green','Доп смена'],['pink','Доставить смену']]);
+  assert.deepEqual(choices,[['green','Доп смена'],['pink','Доставить смену'],['ng','НГ']]);
   assert.equal(Monthly.markColor('blue'),'DCEBFA','Existing blue marks are still supported');
   h.click('[data-mark-color="pink"]');h.click(cell);
   assert.equal(h.read().days['test-shift']['2026-11-03'].marked,'pink');
@@ -632,4 +632,34 @@ test('one private chat addition appears in graph and timesheet and rejects dupli
  assert.equal(apply('Тестовый новичок',dept).changed,0);
  const reloaded=harness(t,shared);
  assert.equal(reloaded.w.document.querySelectorAll('#ts-table [data-rate="'+p.id+'"]').length,3);
+});
+
+test('НГ is applied from the purple palette and has a distinct subtotal within the same menu',t=>{
+ const shared=storageFixture(),b=JSON.parse(shared.get(MONTHLY));
+ b.days['test-shift']={
+  '2026-11-02':{value:1,confirmed:true,note:'',marked:true},
+  '2026-11-03':{value:1.5,confirmed:true,note:''},
+  '2026-11-04':{value:.5,confirmed:false,note:'',marked:'ng'},
+  '2026-11-05':{value:2,confirmed:true,note:'',marked:'lilac'}
+ };
+ shared.set(MONTHLY,JSON.stringify(b));
+ const h=harness(t,shared);
+ const before=Monthly.monthlyTotal(h.read(),Monthly.employees(h.read(),fixture()),'2026-11');
+ h.q('#ts-green-mark').dispatchEvent(new h.w.KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true,cancelable:true}));
+ assert.equal(h.q('[data-mark-color="ng"]').textContent,'НГ');
+ h.click('[data-mark-color="ng"]');
+ h.click(h.cell('test-shift','2026-11-03'));
+ assert.equal(h.read().days['test-shift']['2026-11-03'].marked,'ng');
+ assert.equal(Monthly.monthlyTotal(h.read(),Monthly.employees(h.read(),fixture()),'2026-11'),before);
+ const saved=shared.get(MONTHLY);
+ h.click('#data-menu');h.click('[data-month-action="ts-extra-shifts"]');
+ assert.equal(h.q('#ts-extra-fact').textContent,'1');
+ assert.equal(h.q('#ts-ng-title').textContent,'НГ');
+ assert.equal(h.q('#ts-ng-fact').textContent,'1,5');
+ assert.equal(h.q('#ts-ng-draft').textContent,'0,5');
+ assert.equal(h.q('#ts-extra-pay').textContent.replace(/\s/g,''),'1200₽');
+ assert.equal(h.q('#ts-ng-pay').textContent.replace(/\s/g,''),'1800₽');
+ assert.match(h.q('.ts-extra-ng .ts-extra-person').textContent,/3-е: 1,5/);
+ assert.doesNotMatch(h.q('.ts-extra-ng .ts-extra-person').textContent,/5-е:/);
+ assert.equal(shared.get(MONTHLY),saved);
 });

@@ -22,3 +22,9 @@
 .ts-extra-person-head small{display:block;color:#555;margin-top:3px}
 .ts-extra-amount,.ts-extra-total-pay b{color:#31471e;white-space:nowrap}
 .ts-extra-total-pay{font-size:14px;padding:11px 10px;margin:12px 0 0;background:#e2eccf;border-radius:12px}
+
+.ts-color-palette [data-mark-color="ng"]{grid-column:1/-1}
+.ts-extra-group h3{margin:8px 0;font-size:15px}
+.ts-extra-group+.ts-extra-group{margin-top:16px;padding-top:10px;border-top:1px solid #9995}
+.ts-extra-ng .ts-extra-totals span:first-child,.ts-extra-ng .ts-extra-total-pay{background:#e8ddf6;border-color:#7954a344;color:#3b254f}
+.ts-extra-ng .ts-extra-amount,.ts-extra-ng .ts-extra-total-pay b{color:#4d2d68}

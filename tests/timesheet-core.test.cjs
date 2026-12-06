@@ -359,3 +359,25 @@ test('extra shifts summarize only positive green cells in the selected month, se
   assert.equal(JSON.stringify(b),before);
   assert.equal(T.monthlyTotal(b,[a,z],'2028-02'),wages);
 });
+
+test('НГ summary is separate from green and old lilac, and uses the same monthly shift rates',()=>{
+ const b=book(), a=b.roster[0], price=100.25;
+ b.people[a.id]={type:'shift',rate:price};
+ b.days[a.id]={
+  '2026-12-01':{...cell(1,true),marked:true},
+  '2026-12-02':{...cell(1.5,true),marked:'ng'},
+  '2026-12-03':{...cell(.5,false),marked:'ng'},
+  '2026-12-04':{...cell(1,true),marked:'lilac'},
+  '2026-12-05':{...cell(1,true),marked:'pink'},
+  '2026-11-30':{...cell(1,true),marked:'ng'},
+ };
+ const before=JSON.stringify(b), gross=T.monthlyTotal(b,[a],'2026-12');
+ const green=T.extraShiftSummary(b,[a],'2026-12'),ng=T.extraShiftSummary(b,[a],'2026-12','ng');
+ assert.deepEqual([green.confirmedShifts,green.draftShifts,green.amount],[1,0,100.25]);
+ assert.deepEqual([ng.confirmedShifts,ng.draftShifts,ng.amount],[1.5,.5,150.38]);
+ assert.deepEqual(ng.rows[0].facts,[{date:'2026-12-02',value:1.5}]);
+ assert.equal(T.markFromArgb('FF'+T.MARK_COLORS.ng),'ng');
+ assert.equal(T.markFromArgb('FF'+T.MARK_COLORS.lilac),'lilac');
+ assert.equal(T.monthlyTotal(b,[a],'2026-12'),gross);
+ assert.equal(JSON.stringify(b),before);
+});
