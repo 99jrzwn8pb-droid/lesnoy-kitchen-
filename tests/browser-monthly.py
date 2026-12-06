@@ -67,12 +67,8 @@ def weekly_png(page, name):
 def png_quality_checks(page, mobile, weekly=False):
     if weekly:
         assert page.locator('#dialog-title').inner_text()=='График сотрудников'
-        assert page.locator('#png-mode-chat').get_attribute('aria-pressed') == 'true'
-        assert page.locator('#png-save').count() == 0
+        assert page.locator('#png-mode-chat, #png-mode-excel, #png-save').count() == 0
         assert 'Для максимального качества' not in page.locator('#editor-dialog').inner_text()
-        assert struct.unpack(">I", weekly_png(page, "weekly/chat.png")[16:20])[0] == 1520
-        assert 'Без телефонов' in page.locator('#png-status').inner_text()
-        page.locator('#png-mode-excel').click()
         data = weekly_png(page, "weekly/print.png")
         print_density(data)
         assert struct.unpack(">I", data[16:20])[0] == 4800
@@ -386,8 +382,6 @@ def landscape_function_checks(page):
     page.locator('[data-show-shift="day"]').click()
     page.locator('#close-dialog').click()
     page.locator('#export-png').click()
-    assert struct.unpack('>I',weekly_png(page,'landscape-weekly-chat.png')[16:20])[0] == 1520
-    page.locator('#png-mode-excel').click()
     print_density(weekly_png(page,'landscape-weekly.png'))
     page.locator('#close-dialog').click()
     close_mobile_menu(page)

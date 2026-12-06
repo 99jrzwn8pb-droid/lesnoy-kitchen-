@@ -226,101 +226,6 @@
     return result;
   }
 
-  // Mobile-first weekly PNG. It reads no phone or payroll fields.
-  async function renderChat(state, weekKey) {
-    const canvas = root.document.createElement('canvas');
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('Браузер не поддерживает создание изображения.');
-    const w = 760, pad = 12, nameW = 176, dayW = (w - pad * 2 - nameW) / 7;
-    const dates = datesFor(weekKey);
-    const shifts = new Map(state.shifts.map(({id, label}) => [id, label]));
-    const rows = [];
-    let overnight = false, y = 154;
-    function addRow(name, values, department, zebra) {
-      font(ctx, 700, 21);
-      const names = wrap(ctx, name, nameW - 20);
-      font(ctx, 700, 20);
-      const cells = dates.map((_, day) => {
-        const label = String(shifts.get(values?.[day]) || '').trim();
-        if (!label) return { lines: [] };
-        const [start, end] = splitShift(label);
-        if (start !== label && end !== label) {
-          const next = end < start;
-          overnight ||= next;
-          return { lines: [start, end + (next ? '*' : '')], timed: true };
-        }
-        return { lines: wrap(ctx, label, dayW - 10) };
-      });
-      const height = Math.max(department ? 37 : 56, Math.max(names.length, ...cells.map(c => c.lines.length)) * 23 + 12);
-      rows.push({names, cells, department, zebra, y, height});
-      y += height;
-    }
-    const week = state.weeks[weekKey] || {};
-    const deptWeek = state.departmentWeeks?.[weekKey] || {};
-    state.departments.forEach(dept => {
-      const people = state.employees.filter(person => person.department === dept.id);
-      if (!people.length && !deptWeek[dept.id]?.some(id => shifts.has(id))) return;
-      addRow(dept.name, deptWeek[dept.id], true, false);
-      people.forEach((person, i) => addRow(person.name, week[person.id], false, i % 2 === 1));
-    });
-    if (!rows.length) y += 58;
-    const height = y + (overnight ? 52 : 18);
-    const scale = Math.min(2, Math.sqrt(15_000_000 / (w * height)), 16000 / height);
-    canvas.width = Math.floor(w * scale);
-    canvas.height = Math.floor(height * scale);
-    ctx.scale(canvas.width / w, canvas.height / height);
-
-    const fill = (color, x, top, width, rowHeight) => {
-      ctx.fillStyle = color; ctx.fillRect(x, top, width, rowHeight);
-    };
-    const ink = '#182e26', green = '#23503d', muted = '#4d6257', edge = '#d7e1d8';
-    const shortDays = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
-    const isBusy = day => day === 4 || day === 5;
-    const dateShort = day => displayDate(day).slice(0, 5);
-    function write(value, weight, size, color, x, top) {
-      font(ctx, weight, size);
-      ctx.fillStyle = color;
-      ctx.fillText(value, x, top);
-    }
-    fill('#ffffff', 0, 0, w, height);
-    fill('#183d30', 0, 0, w, 92);
-    write('ЛЕСНОЙ · График кухни', 700, 30, '#ffffff', 22, 14);
-    write(displayDate(dates[0]) + ' – ' + displayDate(dates[6]), 700, 21, '#d6e8df', 22, 55);
-    fill('#edf3ee', pad, 92, nameW, 62);
-    write('Сотрудник', 700, 21, green, pad + 10, 113);
-    dates.forEach((date, day) => {
-      const x = pad + nameW + dayW * day;
-      fill(isBusy(day) ? '#f5e5ad' : '#edf3ee', x, 92, dayW, 62);
-      font(ctx, 700, 21);
-      ctx.fillStyle = ink;
-      drawLines(ctx, [shortDays[day], dateShort(date)], x, 92, dayW, 62, 24);
-    });
-    for (const row of rows) {
-      const base = row.department ? '#e5efe7' : row.zebra ? '#f6f9f6' : '#ffffff';
-      fill(base, pad, row.y, w - pad * 2, row.height);
-      const nameY = row.y + (row.height - row.names.length * 23) / 2;
-      row.names.forEach((name, i) => write(name, 700, 21, row.department ? green : ink, pad + 10, nameY + i * 23));
-      row.cells.forEach(({lines, timed}, day) => {
-        const x = pad + nameW + day * dayW;
-        if (isBusy(day)) fill(lines.length ? '#fbefd0' : '#fcf7e9', x, row.y, dayW, row.height);
-        else if (lines.length && !row.department) fill('#eef6ef', x, row.y, dayW, row.height);
-        fill(edge, x, row.y, 1, row.height);
-        const firstY = row.y + (row.height - lines.length * 23) / 2;
-        ctx.textAlign = 'center';
-        lines.forEach((line, i) => write(line, timed && i ? 500 : 700, 20, timed && i ? muted : ink, x + dayW / 2, firstY + 23 * i));
-        ctx.textAlign = 'left';
-      });
-      fill(edge, pad, row.y + row.height - 1, w - pad * 2, 1);
-    }
-    if (!rows.length) write('В графике пока нет сотрудников', 600, 21, muted, pad + 10, 172);
-    if (overnight) write('* Окончание смены на следующий день', 600, 18, muted, pad + 10, y + 15);
-
-    try {
-      const blob = await new Promise((resolve, reject) => canvas.toBlob(result => result ? resolve(result) : reject(new Error('Не удалось создать PNG.')), 'image/png'));
-      return { blob, filename: `lesnoy-grafik-${weekKey}-chat.png`, width: canvas.width, height: canvas.height };
-    } finally { canvas.width = 1; canvas.height = 1; }
-  }
-
   // pHYs задаёт физическое разрешение файла, не пересжимая пиксели.
   async function withDpi(blob, dpi) {
     if (!Number.isInteger(dpi) || dpi < 72 || dpi > 1200) throw new Error('Неверное разрешение PNG.');
@@ -347,6 +252,6 @@
     if(!inserted)throw new Error('Повреждён PNG.');
     return new Blob(chunks,{type:'image/png'});
   }
-  root.LesnoyPNG = { render, renderChat, withDpi };
-  if (typeof module !== 'undefined' && module.exports) module.exports = { render, renderChat, withDpi };
+  root.LesnoyPNG = { render, withDpi };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { render, withDpi };
 })(typeof window !== 'undefined' ? window : globalThis);

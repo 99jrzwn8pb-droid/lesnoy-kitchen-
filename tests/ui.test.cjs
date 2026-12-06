@@ -544,7 +544,7 @@ test('external-tab change freezes writes and calendar boundaries report a useful
   assert.match(h.q('#storage-warning').textContent, /приостановлено/);
 });
 
-test('PNG button opens chat mode first and keeps the separate high-quality Excel export', async t => {
+test('PNG button exports only the high-quality Excel PNG without download controls', async t => {
   const h = harness(t);
   const person = h.addEmployee(); h.click(h.cell(person, 0));
   let native;
@@ -569,16 +569,12 @@ test('PNG button opens chat mode first and keeps the separate high-quality Excel
   await waitImage();
   assert.equal(h.q('#png-open').hidden, false);
   assert.equal(h.w.document.querySelector('#png-save'), null);
-  assert.equal(h.q('#png-mode-chat').getAttribute('aria-pressed'),'true');
-  assert.match(h.q('#png-status').textContent, /Без телефонов.*px$/);
-  assert.equal((await native.loadImage(encoded[0])).width,1520);
-  assert.ok(!h.q('#editor-dialog').textContent.includes('Для максимального качества'));
-  h.click('#png-mode-excel');
-  await waitImage();
-  assert.equal(h.q('#png-mode-excel').getAttribute('aria-pressed'),'true');
+  assert.equal(h.w.document.querySelector('#png-mode-chat'),null);
+  assert.equal(h.w.document.querySelector('#png-mode-excel'),null);
   assert.match(h.q('#png-status').textContent, /Вся таблица.*px$/);
-  assert.equal((await native.loadImage(encoded[1])).width,4800);
-  assert.equal(encoded.length,2);
+  assert.equal((await native.loadImage(encoded[0])).width,4800);
+  assert.equal(encoded.length,1);
+  assert.ok(!h.q('#editor-dialog').textContent.includes('Для максимального качества'));
   h.click('#close-dialog');
   assert.equal(h.q('#editor-dialog').open, false);
 });
@@ -1144,7 +1140,7 @@ test('sharing the rendered PNG sends only the image file without a separate titl
   h.click('#png-share');await new Promise(resolve=>setImmediate(resolve));
   assert.equal(shared.length,1);assert.deepEqual(Object.keys(shared[0]),['files']);
   const file=shared[0].files[0];assert.equal(file.type,'image/png');assert.ok(file.size>100);
-  assert.match(file.name,/-chat\.png$/);assert.equal(h.q('#png-open').hidden,true);assert.deepEqual([...buffers[0].subarray(0,8)],[137,80,78,71,13,10,26,10]);
+  assert.match(file.name,/-a4\.png$/);assert.equal(h.q('#png-open').hidden,true);assert.deepEqual([...buffers[0].subarray(0,8)],[137,80,78,71,13,10,26,10]);
 });
 
 

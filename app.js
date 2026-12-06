@@ -621,33 +621,21 @@
     modal('Быстрое заполнение',`<p class="dialog-note">1. Выберите неделю календарём или стрелками.<br>2. Выберите смену в панели и нажимайте пустые ячейки.<br>3. Нажмите заполненную ячейку: можно изменить время начала и окончания или удалить смену. Для пустой ячейки сначала включите «Время вручную». Окончание раньше начала означает следующий день.<br>4. Для быстрого удаления выберите «⌫ Удалить смену» в панели и нажимайте ячейки.<br>5. Нажмите имя сотрудника или название цеха, чтобы изменить его.<br>6. Кнопка «Скопировать смены» копирует открытую неделю в буфер обмена. Пятница и суббота выделены жёлтым.<br>7. Для отправки команде нажмите «Скачать PNG».</p><dl class="key-guide"><dt>Стрелки</dt><dd>Переход между ячейками</dd><dt>Enter / пробел</dt><dd>Добавить смену или открыть редактор заполненной ячейки</dd><dt>1–9</dt><dd>Выбрать смену в панели</dd><dt>Delete</dt><dd>Удалить смену из ячейки</dd><dt>F2</dt><dd>Редактор отдельной ячейки</dd><dt>⌘Z / Ctrl+Z</dt><dd>Отменить последнее изменение</dd><dt>⌘V / Ctrl+V</dt><dd>Вставить диапазон смен из Excel начиная с выбранной ячейки. Обозначения должны совпадать с панелью.</dd></dl><p class="dialog-note">Страница закреплена. Сжимайте два пальца для уменьшения графика, разводите для увеличения. Одним пальцем перемещайте лист. Имена, даты и смены масштабируются вместе. Кнопка «Весь график» возвращает общий вид. На Mac также работают трекпад и кнопки «−»/«+». Нажмите телефон, чтобы позвонить.</p>`);
   }
   function pngDialog() {
-    modal('График сотрудников',`<div class="png-actions" role="group" aria-label="Вид изображения"><button id="png-mode-chat" type="button" class="button small primary" aria-pressed="true">Для чата</button><button id="png-mode-excel" type="button" class="button small" aria-pressed="false">Excel с телефонами</button></div><img id="png-preview" class="png-preview" alt="Предпросмотр графика кухни" hidden><p class="dialog-note" id="png-status" role="status">Готовим всю таблицу…</p><div class="png-actions"><button id="png-share" class="button primary" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 13V2m-4 4 4-4 4 4M5 9H3v8h14V9h-2"/></svg><span>Поделиться</span></button><a id="png-open" class="button small" target="_blank" rel="noopener" hidden>Открыть PNG</a></div>`,(body) => {
-      const chatButton = body.querySelector('#png-mode-chat');
-      const excelButton = body.querySelector('#png-mode-excel');
+    modal('График сотрудников',`<img id="png-preview" class="png-preview" alt="Предпросмотр графика кухни" hidden><p class="dialog-note" id="png-status" role="status">Готовим всю таблицу…</p><div class="png-actions"><button id="png-share" class="button primary" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 13V2m-4 4 4-4 4 4M5 9H3v8h14V9h-2"/></svg><span>Поделиться</span></button><a id="png-open" class="button small" target="_blank" rel="noopener" hidden>Открыть PNG</a></div>`,(body) => {
       const img = body.querySelector('#png-preview');
       const status = body.querySelector('#png-status');
       const open = body.querySelector('#png-open');
       const share = body.querySelector('#png-share');
       const snapshot = clone(state), week = snapshot.selectedWeek;
-      const generate = async (chat) => {
+      const generate = async () => {
         const seq = ++exportSequence;
-        chatButton.setAttribute('aria-pressed', String(chat));
-        excelButton.setAttribute('aria-pressed', String(!chat));
-        chatButton.classList.toggle('primary', chat);
-        excelButton.classList.toggle('primary', !chat);
-        open.hidden = share.hidden = img.hidden = true;
-        share.onclick = null;
-        open.removeAttribute('href');
-        status.textContent = 'Готовим всю таблицу…';
         try {
-          const result = await (chat
-            ? window.LesnoyPNG.renderChat(snapshot,week)
-            : window.LesnoyPNG.render(snapshot,week,{includePhones:true,printQuality:true}));
+          const result = await window.LesnoyPNG.render(snapshot,week,{includePhones:true,printQuality:true});
           if (seq !== exportSequence || !dialog.open) return;
           if (exportURL) URL.revokeObjectURL(exportURL);
           exportURL = URL.createObjectURL(result.blob);
           img.src = exportURL; img.hidden = false;
-          status.textContent = `${chat ? 'Без телефонов' : 'Вся таблица'} · ${result.width} × ${result.height} px`;
+          status.textContent = `Вся таблица · ${result.width} × ${result.height} px`;
           const shareFile = new File([result.blob],result.filename,{type:'image/png'});
           let canShare = false;
           try { canShare = typeof navigator.share === 'function' && !!navigator.canShare?.({files:[shareFile]}); } catch (_) { /* Open PNG remains available. */ }
@@ -660,9 +648,7 @@
           };
         } catch (error) { if (seq === exportSequence && dialog.open) status.textContent = 'Не удалось создать PNG. ' + error.message; }
       };
-      chatButton.onclick = () => generate(true);
-      excelButton.onclick = () => generate(false);
-      generate(true);
+      generate();
     });
   }
   function visualWeekRows(){return state.departments.flatMap(dep=>[{id:dep.id,department:true},...state.employees.filter(p=>p.department===dep.id).map(p=>({id:p.id,department:false}))]);}

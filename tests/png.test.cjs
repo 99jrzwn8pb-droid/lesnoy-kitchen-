@@ -266,39 +266,3 @@ test('a department with calendar values remains in PNG even without assigned emp
   assert.ok(h.text.includes('Холодный цех'),'An edited department header must not disappear because its roster is empty');
   assert.equal(h.text.filter(text=>text==='Р').length,2);
 });
-
-test('chat PNG is a compact, phone-free snapshot with all days, sections and overnight times', async () => {
-  const h=harness(), state=schedule(8);
-  const old=state.selectedWeek, week='2026-11-30';
-  state.weeks[week]=state.weeks[old];
-  state.departmentWeeks={[week]:{hot:['late','','','','','','']}};
-  state.employees[0].name='СверхдлиннаяСоставнаяФамилия Имя';
-  // If a renderer reads a phone at all this iteration fails, not just if it paints it.
-  for (const person of state.employees) Object.defineProperty(person,'phone',{get(){throw new Error('Chat PNG accessed a phone');}});
-  const result=await h.api.renderChat(state,week);
-  const {bytes}=await decode(result);
-  assert.equal(result.width,1520);
-  assert.equal(result.filename,'lesnoy-grafik-2026-11-30-chat.png');
-  assert.ok(h.text.includes('30.11.2026 – 06.12.2026'));
-  for(const date of ['30.11','01.12','02.12','03.12','04.12','05.12','06.12']) assert.ok(h.text.includes(date));
-  for(const code of ['12:00','00:00*','В','* Окончание смены на следующий день']) assert.ok(h.text.includes(code));
-  assert.ok(h.text.join('').replaceAll(' ','').includes(state.employees[0].name.replaceAll(' ','')));
-  for(const employee of state.employees.slice(1)) assert.ok(h.text.join('').replaceAll(' ','').includes(employee.name.replaceAll(' ','')));
-  const sectionTime=h.textStyles.find(item=>item.text==='12:00');
-  const section=h.textStyles.find(item=>item.text==='Горячий цех');
-  assert.equal(sectionTime.args[1] >= section.args[1]-24,true);
-  fs.mkdirSync(path.join(__dirname,'artifacts'),{recursive:true});
-  fs.writeFileSync(path.join(__dirname,'artifacts/schedule-chat.png'),bytes);
-});
-
-test('chat PNG works with an empty roster and a full roster under the canvas budget', async () => {
-  const empty=harness(), state0=schedule(0);
-  await decode(await empty.api.renderChat(state0,state0.selectedWeek));
-  assert.ok(empty.text.includes('В графике пока нет сотрудников'));
-  const busy=harness(), state=schedule(200), before=JSON.stringify(state);
-  const result=await busy.api.renderChat(state,state.selectedWeek);
-  await decode(result);
-  assert.ok(result.height<=16000 && result.width*result.height<=15_000_000);
-  assert.ok(busy.text.join('').replaceAll(' ','').includes('Тестовыйповар200'));
-  assert.equal(JSON.stringify(state),before);
-});
