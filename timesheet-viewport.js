@@ -1,4 +1,4 @@
-/* Frozen monthly-table edges, sharing the schedule's pan/zoom controller. */
+/* Frozen table edges, sharing the schedule's pan/zoom controller. */
 (function (root) {
   'use strict';
 
@@ -8,7 +8,10 @@
     const content = options.content;
     const engine = root.LesnoyViewport || (typeof require === 'function' ? require('./viewport.js') : null);
     if (!engine || !viewport || !surface || !content) throw new Error('Не найдена область табеля для масштабирования.');
-    const frozenWidth = Number.isFinite(options.frozenWidth) ? options.frozenWidth : 335;
+    const frozenWidth = () => {
+      const width=typeof options.frozenWidth==='function' ? options.frozenWidth() : options.frozenWidth;
+      return Number.isFinite(width)&&width>0 ? width : 335;
+    };
     const headerHeight = () => Math.max(0, Number(typeof options.headerHeight === 'function'
       ? options.headerHeight() : options.headerHeight) || (content.tHead ? content.tHead.offsetHeight : 0));
     const actionSelector = 'button, a[href], input, select, textarea, [role="button"]';
@@ -70,6 +73,7 @@
         }
         clone.setAttribute('aria-hidden', 'true');
         clone.classList.add('timesheet-frozen-table');
+        if(options.frozenClass)clone.classList.add(options.frozenClass);
         Object.assign(clone.style, {
           position: 'absolute', left: '0', top: '0', margin: '0',
           width: state.contentWidth + 'px', minWidth: state.contentWidth + 'px',
@@ -88,7 +92,7 @@
       const pinnedX = Math.max(0, state.x);
       const pinnedY = Math.max(0, state.y);
       // Keep day cells reachable even when names are zoomed wider than a phone.
-      const width = Math.min(Math.min(frozenWidth, state.contentWidth) * state.scale, state.width * 0.45);
+      const width = Math.min(Math.min(frozenWidth(), state.contentWidth) * state.scale, state.width * 0.45);
       const height = Math.min(headerHeight(), state.contentHeight) * state.scale;
       for (const entry of overlays) {
         const horizontal = entry.kind !== 'left';
@@ -154,7 +158,7 @@
         const state = base.getState();
         const box = viewport.getBoundingClientRect();
         const item = element.getBoundingClientRect();
-        const displayedWidth = Math.min(frozenWidth * state.scale, state.width * 0.45);
+        const displayedWidth = Math.min(frozenWidth() * state.scale, state.width * 0.45);
         const left = inFrozenColumn ? box.left + 8 : item.left - Math.max(0, state.x) - displayedWidth;
         const top = inHeader ? box.top + 8 : item.top - Math.max(0, state.y) - headerHeight() * state.scale;
         return {

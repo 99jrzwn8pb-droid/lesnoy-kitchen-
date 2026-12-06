@@ -66,7 +66,7 @@ function render(){
  markButton.setAttribute('aria-pressed',String(brush==='green-mark'));markButton.style.setProperty('--ts-mark-color','#'+T.MARK_COLORS[markChoice]);markButton.setAttribute('aria-label','Цветная отметка: '+marks[markChoice]);markButton.title='Пометить смену. Коснитесь дважды или нажмите ↓, чтобы выбрать цвет.';$('ts-month').value=month;$('ts-month-label').textContent=monthName(month);$('ts-palette').innerHTML=['1','0.5','1.5','erase'].map(v=>'<button class="shift-chip" data-ts-brush="'+v+'" aria-pressed="'+(brush===v)+'"'+(v==='erase'?' aria-label="Удалить смену" title="Удалить смену"':'')+'>'+(v==='erase'?'<span class="erase-icon" aria-hidden="true">⌫</span>':v.replace('.',','))+'</button>').join('');
  updateHistoryControls();status();if(active)initView();view?.refresh();
 }
-function initView(){if(view||!window.LesnoyTimesheetViewport)return;view=window.LesnoyTimesheetViewport.create({viewport:$('ts-body'),surface:$('ts-surface'),content:$('ts-table'),frozenWidth:335,headerHeight:()=>$('ts-table').tHead.offsetHeight,onScale:s=>$('ts-zoom-level').textContent=s.percent+'%'});}
+function initView(){if(view||!window.LesnoyTimesheetViewport)return;view=window.LesnoyTimesheetViewport.create({viewport:$('ts-body'),surface:$('ts-surface'),content:$('ts-table'),frozenWidth:335,frozen:$('ts-freeze').checked,headerHeight:()=>$('ts-table').tHead.offsetHeight,onScale:s=>$('ts-zoom-level').textContent=s.percent+'%'});}
 const viewKey='lesnoy:visible-section:v1';
 function rememberView(section){try{window.sessionStorage.setItem(viewKey,section);}catch(_){/* Optional preference, never block switching. */}}
 function restoreView(){let section;try{section=window.sessionStorage.getItem(viewKey);}catch(_){}if(section==='timesheet')open();}

@@ -181,10 +181,16 @@
     document.documentElement.classList.add('sheet-app');
     const viewport = $('table-scroll');
     viewport.classList.add('canvas-viewport');
-    scheduleViewport = window.LesnoyViewport.create({
-      viewport,surface:$('schedule-surface'),content:$('schedule'),
+    const freeze=$('week-freeze'),grid=$('schedule');
+    const controller=window.LesnoyTimesheetViewport||window.LesnoyViewport;
+    scheduleViewport = controller.create({
+      viewport,surface:$('schedule-surface'),content:grid,
+      frozen:freeze.checked,frozenClass:'weekly-frozen-table',
+      frozenWidth:() => [...grid.querySelectorAll('.sheet-days-row :is(.employee-header,.phone-header)')].reduce((sum,cell)=>sum+cell.offsetWidth,0),
       onScale:(view) => { $('zoom-level').textContent = view.percent + '%'; }
     });
+    freeze.disabled=typeof scheduleViewport.setFrozen!=='function';
+    freeze.onchange=() => scheduleViewport.setFrozen?.(freeze.checked);
     $('zoom-controls').hidden = false;
     $('zoom-in').onclick = () => scheduleViewport.zoomBy(1.2);
     $('zoom-out').onclick = () => scheduleViewport.zoomBy(1 / 1.2);
