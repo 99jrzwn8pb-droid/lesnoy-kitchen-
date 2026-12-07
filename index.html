@@ -4,6 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#ffffff">
+  <script>
+    try {
+      if (localStorage.getItem('lesnoy-ui-theme-v1') === 'night') {
+        document.documentElement.dataset.lesnoyTheme = 'night';
+        document.querySelector('meta[name="theme-color"]').content = '#212121';
+      }
+    } catch {}
+  </script>
+  <style media="screen">html[data-lesnoy-theme="night"]{color-scheme:dark;background-color:#171717}</style>
   <meta name="description" content="ЛЕСНОЙ — простой локальный редактор графика кухни. Смены, недели и картинка для команды.">
   <title>ЛЕСНОЙ | График кухни</title>
   <link rel="icon" href="icon.svg?v=2" type="image/svg+xml">
@@ -14,8 +23,8 @@
   <link rel="stylesheet" href="compact-menu.css?v=21">
   <link rel="stylesheet" href="today-header.css?v=2">
   <link rel="stylesheet" href="timesheet-mark-palette.css?v=5">
-  <link rel="stylesheet" href="theme.css?v=2" media="screen">
-  <script src="theme.js?v=2"></script>
+  <link rel="stylesheet" href="theme.css?v=3" media="screen">
+  <script src="theme.js?v=3"></script>
   <script src="core.js?v=13" defer></script>
   <script src="png.js?v=18" defer></script>
   <script src="viewport.js?v=8" defer></script>
@@ -32,7 +41,7 @@
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="./index.html" aria-label="ЛЕСНОЙ — график кухни">
+    <a class="brand" href="./index.html?refresh=20261207-night-glass" aria-label="ЛЕСНОЙ — график кухни">
       <svg class="brand-icon" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M16 3 6 17h6l-7 8h10v5h2v-5h10l-7-8h6L16 3Z" fill="currentColor"/></svg>
       <strong>ЛЕСНОЙ</strong><span class="brand-divider"></span><span>График кухни</span>
     </a>

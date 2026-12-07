@@ -13,6 +13,16 @@
   }
   apply();
   document.addEventListener('click', event => {
+    const brand = event.target.closest?.('a.brand');
+    if (brand && event.button === 0 && !event.defaultPrevented &&
+        !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+      // The Home Screen start URL and /index.html can be cached independently.
+      const fresh = new URL(brand.href);
+      fresh.searchParams.set('refresh', String(Date.now()));
+      event.preventDefault();
+      location.replace(fresh.href);
+      return;
+    }
     if (!event.target.closest?.('#data-menu')) return;
     const menu = document.querySelector('#editor-dialog[open] .data-menu-main');
     if (!menu || menu.querySelector('#lesnoy-theme-toggle')) return;
