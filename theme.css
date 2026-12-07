@@ -1,19 +1,19 @@
 /* A local viewing preference only; no effect on printed or exported tables. */
 :root[data-lesnoy-theme="night"] {
   color-scheme: dark;
-  --bg:#191a1c; --paper:#222325; --ink:#f2efeb; --muted:#bcb8b2;
-  --line:#424245; --yellow:#4c3e27; --red:#ffaaa3;
-  --night-head:#303033; --night-grid:#454548; --night-accent:#a8cfb4;
-  --editor-surface:#202123;
-  --panel-glass:radial-gradient(ellipse at 9% 0%,#3a3b3e90,transparent 65%),linear-gradient(145deg,#2c2d30f7,#222325ef);
-  --panel-solid:#292a2d;
-  --control-glass:linear-gradient(155deg,#414247,#303135);
-  --control-glass-hover:linear-gradient(155deg,#4c4d52,#36373b);
-  --control-glass-solid:#35363a;
-  --control-glass-edge:#65656a;
+  --bg:#171717; --paper:#1e1e1e; --ink:#f5f5f5; --muted:#b4b4b4;
+  --line:#343434; --yellow:#46391f; --red:#ffaaa3;
+  --night-head:#292929; --night-grid:#3a3a3a; --night-accent:#a8cfb4;
+  --editor-surface:#171717;
+  --panel-glass:linear-gradient(155deg,#252525fa,#212121f7);
+  --panel-solid:#212121;
+  --control-glass:#2f2f2f;
+  --control-glass-hover:#393939;
+  --control-glass-solid:#2f2f2f;
+  --control-glass-edge:#ffffff10;
 }
 html[data-lesnoy-theme="night"].sheet-app:not(.custom-menu-layout){
-  --editor-surface:#202123;
+  --editor-surface:#171717;
 }
 html[data-lesnoy-theme="night"] :is(body,main,.schedule-card,#schedule-panel,#ts-panel){
   background-color:var(--editor-surface);border-color:var(--line);
@@ -30,7 +30,7 @@ html[data-lesnoy-theme="night"] :is(.topbar,.week-toolbar,.paint-toolbar,.table-
   box-shadow:inset 0 1px 0 #ffffff17,0 3px 12px #0002;
 }
 html[data-lesnoy-theme="night"].sheet-app #mobile-menu{
-  --panel-glass:linear-gradient(145deg,#303134fd,#222325fa);
+  --panel-glass:linear-gradient(155deg,#222222fe,#1a1a1afd);
   background:var(--panel-glass);border-color:#58585b;
   box-shadow:inset 1px 0 0 #ffffff18,-12px 0 40px #0006;
 }
@@ -41,15 +41,15 @@ html[data-lesnoy-theme="night"]:not(.custom-menu-layout) :is(.week-picker,.ts-mo
 }
 html[data-lesnoy-theme="night"] :is(.button,.shift-chip):not(.ts-table *){
   color:var(--ink);background:var(--control-glass);border-color:var(--control-glass-edge);
-  box-shadow:inset 0 1px 0 #ffffff17,0 2px 6px #0003;
+  box-shadow:none;
 }
 html[data-lesnoy-theme="night"] :is(.button,.shift-chip):not(.ts-table *,[aria-pressed="true"],:disabled):hover{
   background:var(--control-glass-hover);
 }
 html[data-lesnoy-theme="night"] :is(.button,.shift-chip)[aria-pressed="true"],
 html[data-lesnoy-theme="night"] :is(#export-png,#png-share,#ts-png-share){
-  background:linear-gradient(155deg,#59605b,#3e4841);color:#fff;
-  border-color:#758478;box-shadow:inset 0 1px 0 #ffffff24;
+  background:#414141;color:#fff;
+  border-color:#ffffff13;box-shadow:none;
 }
 html[data-lesnoy-theme="night"] :is(.button,.shift-chip):focus-visible{outline-color:var(--night-accent)}
 html[data-lesnoy-theme="night"] :is(.button.danger,.form-error){color:var(--red)}
@@ -105,9 +105,28 @@ html[data-lesnoy-theme="night"] :is(.ts-extra-amount,.ts-extra-total-pay b,.ts-e
 /* Override the light glass rules at the same specificity, including the drawer. */
 html[data-lesnoy-theme="night"].sheet-app :is(.topbar,.view-switch,.week-toolbar,.paint-toolbar,.table-hint,.table-bottom,.ts-controls,.ts-paint,.ts-view-controls,.ts-bottom,dialog,#mobile-menu) :is(.button,.shift-chip):not(.ts-table *,[aria-pressed="true"],#export-png,#png-share,#ts-png-share){
   color:var(--ink);border-color:var(--control-glass-edge);
-  box-shadow:inset 0 1px 0 #ffffff17,0 2px 6px #0003;
+  box-shadow:none;
 }
 html[data-lesnoy-theme="night"].sheet-app :is(.topbar,.view-switch,.week-toolbar,.paint-toolbar,.table-hint,.table-bottom,.ts-controls,.ts-paint,.ts-view-controls,.ts-bottom,dialog,#mobile-menu) .button.danger{
   color:var(--red);
 }
 html[data-lesnoy-theme="night"] .table-hint::before{color:var(--muted)}
+
+/* A solid top edge lets the Home Screen web app extend the colour behind the iOS clock.
+   The rest of the interface can retain its soft glass surfaces. No added safe-area padding. */
+html[data-lesnoy-theme="night"].sheet-app:not(.landscape-sheet) body > .topbar:not(#mobile-menu *){
+  position:sticky;top:0;z-index:5;
+  background:#212121;
+  border-radius:0 0 14px 14px;
+  -webkit-backdrop-filter:none;backdrop-filter:none;
+  box-shadow:none;
+}
+html[data-lesnoy-theme="night"].sheet-app #mobile-menu-toggle{
+  border-color:#ffffff12;box-shadow:none;
+}
+html[data-lesnoy-theme="night"] :is(#schedule,.weekly-frozen-table) .cell-button{
+  color:var(--ink);
+}
+html[data-lesnoy-theme="night"] :is(.paint-toolbar,.ts-paint,.table-hint,.ts-view-controls)::before{
+  border-color:#ffffff11;box-shadow:none;
+}

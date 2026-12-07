@@ -9,7 +9,7 @@
   function apply() {
     if (night) root.dataset.lesnoyTheme = 'night';
     else delete root.dataset.lesnoyTheme;
-    if (themeColor) themeColor.content = night ? '#191a1c' : dayColor;
+    if (themeColor) themeColor.content = night ? '#212121' : dayColor;
   }
   apply();
   document.addEventListener('click', event => {
