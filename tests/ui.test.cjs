@@ -1319,9 +1319,11 @@ test('graph chat batch validates conflicts and duplicates, never writes on faile
   h.setFailWrites(true);assert.equal(apply([edit]).reason,'save');h.setFailWrites(false);
   assert.equal(h.shared.get(KEY),before);
   assert.ok(!h.w.LesnoySchedule.getState().weeks['2026-11-30']?.[person]?.[5]);
-  const newer=JSON.parse(before);newer.selectedWeek='2026-12-07';h.shared.set(KEY,JSON.stringify(newer));
+  const newer=JSON.parse(before);
+  const remoteWeek=newer.selectedWeek==='2026-12-07'?'2026-12-14':'2026-12-07';
+  newer.selectedWeek=remoteWeek;h.shared.set(KEY,JSON.stringify(newer));
   assert.equal(apply([edit]).reason,'conflict');
-  assert.equal(h.read().selectedWeek,'2026-12-07');
+  assert.equal(h.read().selectedWeek,remoteWeek);
 });
 
 test('private queue routes v2 only to graph, verifies the device and still supports monthly v1', async t=>{
