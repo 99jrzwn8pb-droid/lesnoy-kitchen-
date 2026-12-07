@@ -9,6 +9,7 @@ These checks emulate device sizes; they do not certify a physical iPhone.
 import argparse
 import json
 import os
+import math
 import struct
 import zlib
 from pathlib import Path
@@ -68,7 +69,7 @@ def weekly_png(page, name):
 def weekly_print_density(png):
     w, h = struct.unpack(">II", png[16:24])
     assert 4800 < w <= 7200 and w*h <= 15_000_000
-    print_density(png, int(400*w/4800 + 0.5))
+    print_density(png, math.ceil(25.4 * max(w / 277, h / 190)))
 
 
 def png_quality_checks(page, mobile, weekly=False):
