@@ -1,67 +1,92 @@
-/* Weekly schedule as text and lines for the system print dialog, never a PNG. */
+/* Weekly PDF and system Share; no dependency on window.print() in a Home Screen app. */
 (() => {
   'use strict';
-  const root = document.documentElement;
   const byId = id => document.getElementById(id);
-  const printMode = 'lesnoy-printing-week';
-  const sheetId = 'lesnoy-week-print-sheet';
-
-  function buildSheet(source) {
-    const sheet = document.createElement('section');
-    sheet.id = sheetId;
-    sheet.setAttribute('aria-hidden', 'true');
-    const table = source.cloneNode(true);
-    table.removeAttribute('id');
-    table.removeAttribute('style');
-    table.querySelectorAll('caption,tfoot,.empty-department,.empty-guide').forEach(node => node.remove());
-    table.querySelectorAll('.department-row').forEach(row => {
-      const next = row.nextElementSibling;
-      if ((!next || next.classList.contains('department-row')) && !row.querySelector('[data-filled="true"]')) row.remove();
-    });
-    table.querySelectorAll('[id],[style]').forEach(node => {
-      node.removeAttribute('id'); node.removeAttribute('style');
-    });
-    table.querySelectorAll('button,a').forEach(control => {
-      const text = document.createElement('span');
-      text.className = control.className;
-      text.replaceChildren(...control.childNodes);
-      control.replaceWith(text);
-    });
-    sheet.append(table);
-    return sheet;
-  }
-
-  function printWeek() {
+  const words = node => (node?.textContent || '').replace(/\s+/gu,' ').trim();
+  let active;
+  function collect() {
     const source = byId('schedule');
-    if (!source || byId('schedule-panel')?.hidden) return;
-    byId(sheetId)?.remove();
-    const sheet = buildSheet(source);
-    document.body.append(sheet);
-    root.classList.add(printMode);
-    // Close the export dialog before Safari enters its print preview.
-    const dialog = byId('editor-dialog');
-    if (dialog?.open) dialog.close();
-    window.print();
+    const days = [...source.querySelector('.sheet-days-row').cells];
+    const dateCells = [...source.querySelector('.sheet-dates-row').cells];
+    const rows = [...source.tBodies[0].rows].flatMap((row,i,all) => {
+      if (row.matches('.empty-department,.empty-guide')) return [];
+      const department = row.classList.contains('department-row');
+      const name = words(row.cells[0]);
+      const shifts = [...row.querySelectorAll('.shift-cell')].map(cell =>
+        [words(cell.querySelector('.time-start')),words(cell.querySelector('.time-end'))]);
+      // Keep notes on otherwise empty departments without printing placeholder rows.
+      if (department && !shifts.some(pair=>pair.some(Boolean)) &&
+          (!all[i+1] || !all[i+1].matches('tr:not(.empty-department,.empty-guide,.department-row)'))) return [];
+      return [{department,name,phone:department?'':words(row.cells[1]),shifts}];
+    });
+    const date = words(dateCells[0]).split('.').reverse().join('-');
+    return {title:words(source.querySelector('.sheet-title-row th')),nameLabel:words(days[0]),
+      phoneLabel:words(days[1]),days:days.slice(2).map(words),dates:dateCells.map(words),rows,
+      filename:'ЛЕСНОЙ — График '+date+'.pdf'};
   }
 
-  window.addEventListener('afterprint', () => {
-    root.classList.remove(printMode);
-    byId(sheetId)?.remove();
-  });
-  document.addEventListener('click', event => {
-    const trigger = event.target.closest?.('#export-png,#data-menu');
-    const dialog = byId('editor-dialog');
-    if (!trigger || byId('schedule-panel')?.hidden || !dialog?.open) return;
-    const menu = trigger.id === 'export-png'
-      ? dialog.querySelector('.png-actions')
-      : dialog.querySelector('.data-menu-main');
-    if (!menu || menu.querySelector('[data-print-week]')) return;
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'button';
-    button.setAttribute('data-print-week', '');
-    button.textContent = 'Печать А4';
-    button.addEventListener('click', printWeek);
-    menu.append(button);
-  });
+  function open(modal) {
+    if (byId('schedule-panel')?.hidden) return;
+    const snapshot = collect();
+    active?.();
+    modal('Печать А4', `<p class="dialog-note" id="schedule-pdf-status" role="status">Готовлю PDF этой недели…</p>
+      <div class="png-actions">
+        <button type="button" class="button primary" id="schedule-pdf-share" hidden>Поделиться PDF</button>
+        <a class="button" id="schedule-pdf-download" hidden>Сохранить PDF</a>
+        <button type="button" class="button" id="schedule-pdf-retry" hidden>Попробовать ещё раз</button>
+      </div>`, body => {
+      const dialog=byId('editor-dialog'), status=body.querySelector('#schedule-pdf-status');
+      const share=body.querySelector('#schedule-pdf-share'), download=body.querySelector('#schedule-pdf-download');
+      const retry=body.querySelector('#schedule-pdf-retry');
+      let url, closed=false;
+      const cleanup = () => {
+        if (closed) return;
+        closed=true;
+        dialog.removeEventListener('close',cleanup);
+        // Allow a just-started download to finish even if the dialog has been dismissed.
+        if (url) setTimeout(()=>URL.revokeObjectURL(url),60_000);
+        if (active===cleanup) active=null;
+      };
+      active=cleanup;
+      dialog.addEventListener('close',cleanup);
+      const current = () => !closed && dialog.open && status.isConnected;
+      async function generate() {
+        retry.hidden=true;
+        status.textContent='Готовлю PDF этой недели…';
+        try {
+          const blob=await window.LesnoySchedulePDF.create(snapshot);
+          if (!current()) return;
+          const file=new File([blob],snapshot.filename,{type:'application/pdf'});
+          url=URL.createObjectURL(blob);
+          download.href=url;
+          download.download=file.name;
+          download.hidden=false;
+          const payload={files:[file]};
+          let canShare=false;
+          try { canShare=typeof navigator.share==='function' && !!navigator.canShare?.(payload); } catch (_) {}
+          share.hidden=!canShare;
+          status.textContent=canShare
+            ? 'PDF готов. Нажми «Поделиться PDF» и выбери «Печать».'
+            : 'PDF готов. Сохрани его, затем открой файл и выбери «Печать».';
+          share.onclick=async () => {
+            try {
+              // No asynchronous work before share: this tap supplies iOS user activation.
+              const result=navigator.share(payload);
+              if (!result || typeof result.then!=='function') throw new Error('share unavailable');
+              await result;
+            } catch (error) {
+              if (current() && error.name!=='AbortError') status.textContent='Не удалось открыть меню. Сохрани PDF и напечатай его из «Файлов».';
+            }
+          };
+        } catch (_) {
+          if (!current()) return;
+          status.textContent='Не удалось подготовить PDF. Проверь подключение к интернету и попробуй снова.';
+          retry.hidden=false;
+        }
+      }
+      retry.onclick=generate;
+      generate();
+    });
+  }
+  window.LesnoySchedulePrint=Object.freeze({open});
 })();
