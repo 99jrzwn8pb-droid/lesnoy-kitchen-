@@ -1,0 +1,67 @@
+/* Keep the glass highlights, but stop the grid and yellow days tinting open windows. */
+html.sheet-app{
+  --dialog-base:#f5f5f5;
+  --dialog-divider:#7773;
+  --dialog-status:#ffffffbb;
+  --close-hover:#d8d8d8;
+}
+html.sheet-app[data-lesnoy-theme="night"]{
+  --dialog-base:#232323;
+  --dialog-divider:#aaa4;
+  --dialog-status:#333;
+  --close-hover:#454545;
+}
+html.sheet-app body > dialog:is(#editor-dialog,#ts-dialog,#private-sync-dialog):not(#mobile-menu *){background-color:var(--dialog-base)}
+html.sheet-app[data-lesnoy-theme="night"].virtual-landscape:not(.custom-menu-layout) #mobile-menu{background-color:var(--dialog-base)}
+dialog .dialog-top h2{min-width:0;overflow-wrap:anywhere}
+dialog :is(.ts-check,.form-actions>.button){min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+dialog .ts-check{align-items:flex-start}
+dialog .ts-check input{flex:none}
+dialog .dialog-top .button{flex:none}
+html.sheet-app body :is(#editor-dialog,#ts-dialog,#private-sync-dialog) .dialog-top :is(#close-dialog,#ts-dialog-close,#private-sync-close).button{
+  background:transparent;border-color:transparent;box-shadow:none;outline:none;
+}
+html.sheet-app body :is(#editor-dialog,#ts-dialog,#private-sync-dialog) .dialog-top :is(#close-dialog,#ts-dialog-close,#private-sync-close).button:is(:hover,:focus-visible){
+  background:var(--close-hover);
+}
+#ts-month-label{line-height:1.15;display:block}
+.ts-extra-month::first-letter{text-transform:uppercase}
+html[data-lesnoy-theme="night"] .ts-extra-group .ts-extra-totals span+span{
+  color:#e7e7e7;background:#383838;border-color:#646464;
+}
+html[data-lesnoy-theme="night"] .hold-help{
+  color:#f5f5f5;background:#343434;border-color:#656565;
+  box-shadow:inset 0 1px 0 #ffffff17,0 5px 16px #0006;
+}
+html[data-lesnoy-theme="night"] .hold-help::after{border-top-color:#343434}
+html[data-lesnoy-theme="night"] .warning :is(.button,.button:hover){
+  color:#ffe0b6;background:#5d4431;border-color:#aa815b;
+}
+html[data-lesnoy-theme="night"] :is(.menu-layout-frame,.menu-layout-footer,.menu-layout-bar,.menu-layout-access){
+  background:var(--panel-glass);border-color:#676767;box-shadow:inset 0 1px 0 #ffffff18;
+}
+html[data-lesnoy-theme="night"] .menu-layout-name{color:var(--muted)}
+html[data-lesnoy-theme="night"] .menu-layout-bar select{
+  color:var(--ink);background:#333;border-color:#676767;
+}
+html[data-lesnoy-theme="night"] :is(.menu-layout-access-button,.menu-layout-bar .button){
+  background:var(--control-glass);border-color:#777;color:var(--ink);
+}
+#private-sync-dialog .dialog-top{margin-bottom:10px}
+#private-sync-title:focus{outline:none}
+.private-sync-form{gap:12px}
+#private-sync-dialog .dialog-note{margin:0;line-height:1.45}
+.private-sync-status{
+  margin:0;padding:8px 10px;border:1px solid var(--dialog-divider);border-radius:11px;
+  background:var(--dialog-status);font-size:13px;font-weight:600;overflow-wrap:anywhere;
+}
+.private-sync-options{display:grid;grid-template-columns:minmax(0,1fr);gap:7px;padding-top:10px;border-top:1px solid var(--dialog-divider)}
+.private-sync-options .ts-check{font-size:13px;line-height:1.4;font-weight:600}
+#private-sync-dialog .private-sync-options .dialog-note{margin:0 0 6px 21px}
+.private-sync-form .form-actions{margin-top:0}
+@media (max-width:370px){
+  #ts-cell-form .form-actions:has(.danger){
+    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;
+  }
+  #ts-cell-form .form-actions .danger{grid-column:1/-1;justify-self:start;margin:0}
+}

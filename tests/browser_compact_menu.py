@@ -247,6 +247,37 @@ def fast_interaction_checks(page):
     assert all(result.values()), result
 
 
+def visual_theme_dialogs(page):
+    page.set_viewport_size({'width':320,'height':700})
+    page.locator('#ts-back').click()
+    week = page.locator('#schedule')
+    sheet = week.evaluate("e=>[getComputedStyle(e).backgroundColor,getComputedStyle(e.querySelector('th.weekend')).backgroundColor]")
+    for name,base in [('day','rgb(245, 245, 245)'),('night','rgb(35, 35, 35)')]:
+        page.locator('#data-menu').click()
+        if name == 'night': page.locator('#lesnoy-theme-toggle').click()
+        assert page.locator('#editor-dialog').evaluate('e=>getComputedStyle(e).backgroundColor') == base, (name,base,page.locator('#editor-dialog').evaluate('e=>[getComputedStyle(e).backgroundColor,document.documentElement.className,document.documentElement.dataset.lesnoyTheme]'))
+        assert page.locator('#close-dialog').evaluate("e=>getComputedStyle(e).borderColor") == 'rgba(0, 0, 0, 0)'
+        page.locator('[data-month-action="private-shift-sync-control"]').click()
+        sync = page.locator('#private-sync-dialog')
+        assert sync.evaluate("e=>getComputedStyle(e).backgroundColor") == base
+        assert sync.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+        assert sync.locator('input[type=password][name=key]').count() == 1
+        assert sync.locator('input[name=key]').evaluate("e=>document.activeElement!==e")
+        assert sync.locator('.form-actions .button').count() == 2
+        sync.locator('[data-sync-close]').click()
+        assert not sync.is_visible()
+        assert week.evaluate("e=>[getComputedStyle(e).backgroundColor,getComputedStyle(e.querySelector('th.weekend')).backgroundColor]") == sheet
+    page.locator('#ts-open').click()
+    assert not page.locator('#ts-month-label').inner_text().endswith('г.')
+    page.locator('#ts-green-mark').press('ArrowDown')
+    page.locator('#ts-mark-extra-report').click()
+    color = lambda selector: page.locator(selector).evaluate("e=>getComputedStyle(e).backgroundColor")
+    assert color('.ts-extra-ng .ts-extra-totals span:first-child') != color('.ts-extra-group:not(.ts-extra-ng) .ts-extra-totals span:first-child')
+    assert color('.ts-extra-ng .ts-extra-totals span+span') == color('.ts-extra-group:not(.ts-extra-ng) .ts-extra-totals span+span') == 'rgb(56, 56, 56)'
+    page.locator('#ts-dialog-close').click()
+    page.locator('#ts-dialog-close').click()
+
+
 def run(browser,url):
     c=browser.new_context(viewport={'width':390,'height':844},is_mobile=True,has_touch=True);page=c.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.goto(url,wait_until='networkidle')
     # Simulate updating a browser with a user-designed old menu.
@@ -309,6 +340,7 @@ def run(browser,url):
         geometry(page);organized_rows(page,monthly,True)
         drawer.evaluate("e => e.style.removeProperty('--drawer-system-right')")
     for width in [320,390]:virtual_landscape(page,width)
+    visual_theme_dialogs(page)
     assert not errors,errors;c.close();return {'browser':browser.browser_type.name,'compact_menu':'passed at 320/390/590/1440 and landscape','old_layout':'archived; table data unchanged'}
 if __name__=='__main__':
     parser=argparse.ArgumentParser();parser.add_argument('--url',default='http://127.0.0.1:8765');args=parser.parse_args()

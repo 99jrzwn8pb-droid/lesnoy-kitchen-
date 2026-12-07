@@ -183,7 +183,27 @@
     const button=doc.createElement('button');button.type='button';button.id='private-shift-sync-control';button.hidden=true;
     doc.body.append(button);
     const dialog=doc.createElement('dialog');
-    dialog.innerHTML='<form class="form-grid"><h2>Закрытая синхронизация смен</h2><p>Копия графика и табеля за прошлый, текущий и следующий месяц. Сохраняются только имена, даты, смены и статус. В копию не входят телефоны, ставки, выплаты и заметки. GitHub сохраняет историю версий копии.</p><label>Ключ GitHub для закрытого хранилища<input name="key" type="password" maxlength="400" autocomplete="off"></label><p>Включай только на iPhone, где ведёшь рабочий график. Ключ останется в этом браузере. Никому его не пересылай.</p><p role="status" aria-live="polite"></p><p><label><input type="checkbox" name="remote"> Разрешить правки графика и табеля из чата на этом iPhone</label></p><p>Пока переключатель включён, этот браузер принимает точечные правки из закрытого хранилища, включая зелёные допсмены в табеле. Правки подтягиваются, когда сайт открыт.</p><p><label><input type="checkbox" name="rate"> Разрешить запрос ставки за смену из чата</label></p><p>Только ставка одного сотрудника за запрошенный месяц, пока сайт открыт. Ответ сохраняется в закрытом GitHub и может остаться в истории. Оклады и выплаты не передаются.</p><p><label><input type="checkbox" name="rates"> Разрешить список посменных ставок по запросу</label></p><p>Только имена и ставки за смену для одного запрошенного месяца. Оклады и выплаты не отправляются. Список может остаться в истории закрытого GitHub.</p><div class="form-actions"><button type="submit">Подключить</button> <button type="button" data-sync-stop>Отключить</button> <button type="button" data-sync-close>Закрыть</button></div></form>';
+    dialog.id='private-sync-dialog';
+    dialog.setAttribute('aria-labelledby','private-sync-title');
+    dialog.innerHTML=`<div class="dialog-top">
+      <h2 id="private-sync-title" tabindex="-1" autofocus>Синхронизация смен</h2>
+      <button id="private-sync-close" type="button" class="button square subtle" aria-label="Закрыть окно" data-sync-close>×</button>
+    </div>
+    <form class="form-grid private-sync-form">
+      <p class="dialog-note">Закрытая копия графика и табеля за прошлый, текущий и следующий месяц. Сохраняются только имена, даты, смены и статус. Телефоны, ставки, выплаты и заметки в копию не входят. GitHub хранит историю версий.</p>
+      <label class="field">Ключ GitHub для закрытого хранилища<input name="key" type="password" maxlength="400" autocomplete="off"></label>
+      <p class="dialog-note">Подключай только на своём рабочем iPhone. Ключ останется в этом браузере, никому его не пересылай.</p>
+      <p class="private-sync-status" role="status" aria-live="polite"></p>
+      <div class="private-sync-options">
+        <label class="ts-check"><input type="checkbox" name="remote"> Разрешить правки графика и табеля из чата на этом iPhone</label>
+        <p class="dialog-note">Точечные правки и зелёные допсмены подтягиваются, пока сайт открыт.</p>
+        <label class="ts-check"><input type="checkbox" name="rate"> Разрешить запрос ставки за смену из чата</label>
+        <p class="dialog-note">Только ставка одного сотрудника за запрошенный месяц, пока сайт открыт. Ответ может остаться в истории закрытого GitHub. Оклады и выплаты не передаются.</p>
+        <label class="ts-check"><input type="checkbox" name="rates"> Разрешить список посменных ставок по запросу</label>
+        <p class="dialog-note">Только имена и ставки за один запрошенный месяц. Оклады и выплаты не передаются. Список может остаться в истории закрытого GitHub.</p>
+      </div>
+      <div class="form-actions"><button type="button" class="button" data-sync-stop>Отключить</button><button type="submit" class="button primary">Подключить</button></div>
+    </form>`;
     doc.body.append(dialog);
     const form=dialog.querySelector('form'),status=form.querySelector('[role=status]'),input=form.elements.key,submit=form.querySelector('[type=submit]');
     const remoteToggle=form.elements.remote,rateToggle=form.elements.rate,ratesToggle=form.elements.rates;let running=false,last='',observed='',badKey=false,lastIssue='',lastPoll=0;
@@ -228,7 +248,8 @@
     }
     form.onsubmit=e=>{e.preventDefault();const token=input.value.trim();input.value='';show('Проверяю закрытое хранилище…');sync(token,true);};
     form.querySelector('[data-sync-stop]').onclick=()=>{if(running)return;storage.removeItem(KEY);storage.removeItem(DEVICE);storage.removeItem(RATE_OPT);storage.removeItem(RATES_OPT);remoteToggle.checked=false;rateToggle.checked=false;rateToggle.disabled=true;ratesToggle.checked=false;ratesToggle.disabled=true;last='';observed='';badKey=false;show('Синхронизация отключена. Ранее сохранённая копия остаётся в закрытом хранилище.');};
-    form.querySelector('[data-sync-close]').onclick=()=>{input.value='';dialog.close();};
+    dialog.querySelector('[data-sync-close]').onclick=()=>dialog.close();
+    dialog.addEventListener('close',()=>{input.value='';});
     remoteToggle.onchange=()=>{
       if(remoteToggle.checked){
         if(!getToken()){remoteToggle.checked=false;show('Сначала подключи закрытую синхронизацию смен.');return;}
