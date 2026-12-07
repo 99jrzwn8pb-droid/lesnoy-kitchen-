@@ -12,6 +12,11 @@
     if (themeColor) themeColor.content = night ? '#212121' : dayColor;
   }
   apply();
+  const installed = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+  if (installed && 'serviceWorker' in navigator) {
+    // Limit the worker to app document navigation so editing and export are unaffected.
+    navigator.serviceWorker.register('./launch-worker.js', {scope:'./', updateViaCache:'none'}).catch(() => {});
+  }
   document.addEventListener('click', event => {
     const brand = event.target.closest?.('a.brand');
     if (brand && event.button === 0 && !event.defaultPrevented &&
