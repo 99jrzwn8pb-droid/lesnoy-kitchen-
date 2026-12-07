@@ -150,3 +150,17 @@ html.sheet-app[data-lesnoy-theme="night"]{
     backdrop-filter:none;
   }
 }
+
+/* Only the contents of a tall dialog scroll; keep its title and close button in reach. */
+html.sheet-app body > dialog:is(#editor-dialog,#ts-dialog,#private-sync-dialog)[open]{
+  display:grid;
+  grid-template-rows:auto minmax(0,1fr);
+  overflow:hidden;
+}
+html.sheet-app body > dialog[open] > :is(#dialog-body,#ts-dialog-body,.private-sync-form){
+  min-block-size:0;
+  min-inline-size:0;
+  overflow:auto;
+  overscroll-behavior:contain;
+  scrollbar-width:thin;
+}

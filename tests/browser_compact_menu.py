@@ -283,7 +283,17 @@ def visual_theme_dialogs(page):
         assert sync.locator('input[type=password][name=key]').count() == 1
         assert sync.locator('input[name=key]').evaluate("e=>document.activeElement!==e")
         assert sync.locator('.form-actions .button').count() == 2
-        sync.locator('[data-sync-close]').click()
+        close = sync.locator('[data-sync-close]')
+        form = sync.locator('.private-sync-form')
+        before = close.bounding_box()
+        sync.locator('[type=submit]').scroll_into_view_if_needed()
+        assert form.evaluate('e=>e.scrollTop') > 0
+        assert close.bounding_box() == before
+        close.click()
+        page.locator('#data-menu').click()
+        page.locator('[data-month-action="private-shift-sync-control"]').click()
+        assert form.evaluate('e=>e.scrollTop') == 0
+        close.click()
         assert not sync.is_visible()
         assert week.evaluate("e=>[getComputedStyle(e).backgroundColor,getComputedStyle(e.querySelector('th.weekend')).backgroundColor]") == sheet
     page.locator('#ts-open').click()

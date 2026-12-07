@@ -17,6 +17,19 @@
     // Limit the worker to app document navigation so editing and export are unaffected.
     navigator.serviceWorker.register('./launch-worker.js', {scope:'./', updateViaCache:'none'}).catch(() => {});
   }
+  // Reset only the visual scroll position when a popup opens or switches panels.
+  document.addEventListener('DOMContentLoaded', () => {
+    for (const id of ['editor-dialog','ts-dialog','private-sync-dialog']) {
+      const dialog = document.getElementById(id);
+      const content = dialog?.querySelector(':scope > :is(#dialog-body,#ts-dialog-body,.private-sync-form)');
+      if (!content) continue;
+      const view = new MutationObserver(() => {
+        if (dialog.open) content.scrollTop = 0;
+      });
+      view.observe(dialog,{attributes:true,attributeFilter:['open']});
+      view.observe(content,{childList:true});
+    }
+  },{once:true});
   document.addEventListener('click', event => {
     const brand = event.target.closest?.('a.brand');
     if (brand && event.button === 0 && !event.defaultPrevented &&
