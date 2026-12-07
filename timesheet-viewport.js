@@ -56,7 +56,15 @@
     function rebuild(state,signature) {
       const originalActions = Array.from(content.querySelectorAll(actionSelector));
       for (const entry of overlays) {
-        const clone = content.cloneNode(true);
+        // A fixed-width monthly header never exposes body rows in the top clips.
+        const headerOnly = options.headerOnlyCopies && entry.kind !== 'left' && content.tHead;
+        const clone = content.cloneNode(!headerOnly);
+        if (headerOnly) {
+          clone.style.borderBottomColor = 'transparent';
+          for (const child of content.children) {
+            if (child.tagName === 'COLGROUP' || child === content.tHead) clone.appendChild(child.cloneNode(true));
+          }
+        }
         clone.removeAttribute('id');
         for (const node of clone.querySelectorAll('[id]')) node.removeAttribute('id');
         for (const node of [clone, ...clone.querySelectorAll('[aria-labelledby], [aria-describedby], label[for]')]) {

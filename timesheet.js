@@ -5,9 +5,12 @@ const T=window.LesnoyTimesheetCore,C=window.LesnoyCore;
 if(!T||!C)return;
 const $=id=>document.getElementById(id);
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const num=x=>new Intl.NumberFormat('ru-RU',{maximumFractionDigits:4}).format(x);
-const money=x=>new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2}).format(x)+' ₽';
-const monthName=m=>new Intl.DateTimeFormat('ru-RU',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(m+'-01T12:00:00Z'));
+const quantityFormat=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:4});
+const moneyFormat=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2});
+const monthFormat=new Intl.DateTimeFormat('ru-RU',{month:'long',year:'numeric',timeZone:'UTC'});
+const num=x=>quantityFormat.format(x);
+const money=x=>moneyFormat.format(x)+' ₽';
+const monthName=m=>monthFormat.format(new Date(m+'-01T12:00:00Z'));
 let storage;try{storage=window.localStorage;}catch(_){storage=null;}
 const loaded=T.load(storage);
 let book=loaded.book,month=book.selectedMonth,active=false,dirty=false,external=false,history=[],future=[],brush=null,view;
@@ -69,24 +72,34 @@ function updateBrushControls(){
   if(button.getAttribute('aria-pressed')!==pressed)button.setAttribute('aria-pressed',pressed);
  }
 }
+// Keep the existing DOM and pinned copies when no displayed data changed.
+let renderedBook, renderedMonth, renderedRoster;
 function render(){
- const list=people(),count=T.dayCount(month),g=io().layout(month);
+ const list=people(),rosterKey=JSON.stringify(list);
+ if(renderedBook===book&&renderedMonth===month&&renderedRoster===rosterKey){
+  updateBrushControls();updateHistoryControls();status();
+  if(active)initView();
+  return;
+ }
+ const count=T.dayCount(month),g=io().layout(month);
+ const calendar=Array.from({length:count},(_,i)=>heading(i+1));
  const cols='<col style="width:'+g.nameWidth+'px"><col style="width:'+g.roleWidth+'px">'+Array(count).fill('<col style="width:'+g.dayWidth+'px">').join('')+'<col style="width:'+g.shiftsWidth+'px"><col style="width:'+g.rateWidth+'px"><col style="width:'+g.payWidth+'px">';
  $('ts-table').style.width=g.width+'px';$('ts-surface').style.width=g.width+'px';
- const weekdays=Array.from({length:count},(_,i)=>'<th scope="col" class="ts-dayhead">'+heading(i+1).label+'</th>').join('');
+ const weekdays=calendar.map(x=>'<th scope="col" class="ts-dayhead">'+x.label+'</th>').join('');
  const dates=Array.from({length:count},(_,i)=>'<th scope="col" class="ts-dayhead">'+(i+1)+'</th>').join('');
  const head='<thead><tr class="ts-weekdays"><th colspan="2">'+esc(monthName(month))+'</th>'+weekdays+'<th colspan="3">Табель кухни «ЛЕСНОЙ»</th></tr><tr class="ts-labels"><th scope="col">LESNOY</th><th scope="col">Должность</th>'+dates+'<th scope="col">Отработано<br>смен</th><th scope="col">Ставка / оклад</th><th scope="col">Выплаты</th></tr></thead>';
  const rows=list.map(person=>{
-  const profile=T.profile(book,person.id,month),total=T.totals(book,person.id,month);
-  const days=Array.from({length:count},(_,i)=>{const date=T.dateOf(month,i+1),x=cell(person.id,date),hue=T.markColor(x?.marked);return '<td class="'+(x&&!x.confirmed?'ts-draft ':'')+(hue?'ts-marked':'')+'"'+(hue?' style="--ts-mark-color:#'+hue+'"':'')+'><button class="ts-cell" data-ts-person="'+esc(person.id)+'" data-date="'+date+'" aria-label="'+esc(person.name+', '+(i+1)+': '+(x?num(x.value)+(x.confirmed?', факт':', черновик')+(hue?', цветная отметка: '+marks[T.markKey(x.marked)]:''):'пусто'))+'" title="'+esc(x?.note||'Пустая ячейка — заполнить; заполненная — изменить')+'">'+(x?num(x.value):'')+'</button></td>';}).join('');
+  const total=T.totals(book,person.id,month),profile=total.profile;
+  const days=calendar.map(({date},i)=>{const x=cell(person.id,date),hue=T.markColor(x?.marked);return '<td class="'+(x&&!x.confirmed?'ts-draft ':'')+(hue?'ts-marked':'')+'"'+(hue?' style="--ts-mark-color:#'+hue+'"':'')+'><button class="ts-cell" data-ts-person="'+esc(person.id)+'" data-date="'+date+'" aria-label="'+esc(person.name+', '+(i+1)+': '+(x?num(x.value)+(x.confirmed?', факт':', черновик')+(hue?', цветная отметка: '+marks[T.markKey(x.marked)]:''):'пусто'))+'" title="'+esc(x?.note||'Пустая ячейка — заполнить; заполненная — изменить')+'">'+(x?num(x.value):'')+'</button></td>';}).join('');
   return '<tr><th class="ts-name" scope="row"><button data-rate="'+esc(person.id)+'" title="Имя, должность и оплата">'+esc(person.name)+'</button></th><td class="ts-role"><button data-rate="'+esc(person.id)+'">'+esc(person.role||'')+'</button></td>'+days+'<td class="ts-total">'+num(total.shifts)+'</td><td><button data-rate="'+esc(person.id)+'" class="ts-money" title="'+(profile.type==='salary'?'Фиксированный оклад за месяц':'Оплата за одну смену')+'">'+num(profile.rate)+(profile.type==='salary'?'<small>оклад</small>':'')+'</button></td><td><button data-pay="'+esc(person.id)+'" class="ts-money" title="'+(total.override!==undefined?'Ручная выплата':'Автоматический расчёт')+'">'+num(total.amount)+(total.override!==undefined?'<small>вручную</small>':'')+'</button></td></tr>';
  }).join('');
  const empty=list.length?'':'<tr><td colspan="'+(count+5)+'" class="ts-empty"><strong>Загрузите свой табель Excel</strong><p>Сотрудники, должности, смены и ставки сохранятся только в этом браузере.</p><button class="button primary" data-ts-import>Импорт Excel / JSON</button></td></tr>';
  $('ts-table').innerHTML='<colgroup>'+cols+'</colgroup>'+head+'<tbody>'+rows+empty+'</tbody><tfoot><tr class="ts-repeat"><th colspan="2"></th>'+dates+'<th colspan="3"></th></tr><tr><th colspan="2">ФОТ за '+esc(monthName(month))+'</th>'+weekdays+'<th colspan="2">Итого</th><th class="ts-grand-total">'+num(T.monthlyTotal(book,list,month))+'</th></tr></tfoot>';
  $('ts-month').value=month;$('ts-month-label').textContent=monthName(month).replace(/\s*г\.$/u,'');updateBrushControls();
+ renderedBook=book;renderedMonth=month;renderedRoster=rosterKey;
  updateHistoryControls();status();if(active)initView();view?.refresh();
 }
-function initView(){if(view||!window.LesnoyTimesheetViewport)return;view=window.LesnoyTimesheetViewport.create({viewport:$('ts-body'),surface:$('ts-surface'),content:$('ts-table'),frozenWidth:335,frozen:$('ts-freeze').checked,headerHeight:()=>$('ts-table').tHead.offsetHeight,onScale:s=>$('ts-zoom-level').textContent=s.percent+'%'});}
+function initView(){if(view||!window.LesnoyTimesheetViewport)return;view=window.LesnoyTimesheetViewport.create({viewport:$('ts-body'),surface:$('ts-surface'),content:$('ts-table'),headerOnlyCopies:true,frozenWidth:335,frozen:$('ts-freeze').checked,headerHeight:()=>$('ts-table').tHead.offsetHeight,onScale:s=>$('ts-zoom-level').textContent=s.percent+'%'});}
 const viewKey='lesnoy:visible-section:v1';
 function rememberView(section){try{window.sessionStorage.setItem(viewKey,section);}catch(_){/* Optional preference, never block switching. */}}
 function restoreView(){let section;try{section=window.sessionStorage.getItem(viewKey);}catch(_){}if(section==='timesheet')open();}

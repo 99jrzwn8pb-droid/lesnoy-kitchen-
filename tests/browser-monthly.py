@@ -153,6 +153,15 @@ def frozen_checks(page):
     }""")
     assert 0 < geometry["leftWidth"] <= geometry["width"] * .45 + 1
     assert geometry["topHeight"] > 0
+    assert page.evaluate("""() => {
+      const original=document.querySelector('#ts-table thead');
+      const copies=['top','corner'].map(edge=>document.querySelector('#ts-body [data-frozen-edge='+edge+'] table'));
+      return copies.every(table=>table.tBodies.length===0 &&
+        table.tHead.textContent===original.textContent &&
+        Math.abs(table.tHead.offsetHeight-original.offsetHeight)<=1 &&
+        Array.from(table.tHead.rows).every((row,i)=>Array.from(row.cells).every((cell,j)=>
+          Math.abs(cell.offsetWidth-original.rows[i].cells[j].offsetWidth)<=1)));
+    }"""), "Pinned header copies use the original sizing without copying employee rows"
     assert geometry["viewportY"] - 1 <= geometry["topY"] < geometry["viewportBottom"]
     overlay = page.locator('#ts-body [data-frozen-edge=left] [data-rate="demo-a"]').first
     overlay.click()
@@ -469,6 +478,16 @@ def verify_page(browser, base_url, mobile=False):
     assert not errors, f"Browser errors: {errors}"
     assert page.locator("#ts-panel").is_visible(), "Monthly panel opens"
     page.wait_for_function("document.querySelector('#ts-month').value === '2026-11'")
+    page.evaluate("""() => {
+      window.testOriginalMonthBody = document.querySelector('#ts-table tbody');
+      window.testOriginalMonthData = localStorage.getItem(LesnoyTimesheetCore.STORAGE_KEY);
+    }""")
+    page.locator('#ts-back').click()
+    page.locator('#ts-open').click()
+    assert page.evaluate("""() =>
+      window.testOriginalMonthBody === document.querySelector('#ts-table tbody') &&
+      window.testOriginalMonthData === localStorage.getItem(LesnoyTimesheetCore.STORAGE_KEY)
+    """), "Reopening an unchanged month neither recreates rows nor writes data"
     assert page.evaluate("""() => {
       const link=document.querySelector('link[href^="glass.css"]');
       const snapshot=()=>JSON.stringify([...document.querySelectorAll('#schedule td,#schedule th,#ts-table td,#ts-table th')].map(e=>{
