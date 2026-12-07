@@ -97,7 +97,7 @@ def visual_seams(page, monthly, drawer=False):
           css(panel).borderTopColor==='rgba(0, 0, 0, 0)',
         gutterBed:drawer||(css(panel).backgroundColor===css(by('main')).backgroundColor
           && css(panel).backgroundColor==='rgb(231, 231, 231)'),
-        drawerReadable:!drawer||css(by('#mobile-menu')).backgroundImage.includes('0.98')
+        drawerGlass:!drawer||(css(by('#mobile-menu')).backgroundColor==='rgba(0, 0, 0, 0)' && css(by('#mobile-menu')).backgroundImage.includes('radial-gradient') && css(by('#mobile-menu')).getPropertyValue('backdrop-filter').includes('blur(34px)'))
       };
     }""", {'monthly':monthly,'drawer':drawer})
     assert all(result.values()), result
@@ -193,6 +193,15 @@ def virtual_landscape(page, width):
     page.wait_for_function("document.documentElement.classList.contains('virtual-landscape')")
     assert page.evaluate("innerWidth < innerHeight && document.body.clientWidth > document.body.clientHeight")
     page.locator('#mobile-menu-toggle').tap()
+    drawer=page.locator('#mobile-menu')
+    for theme in ['day','night']:
+        root.evaluate('(e,theme) => {if(theme==="night")e.dataset.lesnoyTheme=theme;else delete e.dataset.lesnoyTheme}',theme)
+        gloss=drawer.evaluate('''e => {
+          const s=getComputedStyle(e);
+          return [s.backgroundColor,s.getPropertyValue('backdrop-filter')||s.getPropertyValue('-webkit-backdrop-filter'),s.backgroundImage]
+        }''')
+        assert gloss[0]=='rgba(0, 0, 0, 0)' and 'blur(34px)' in gloss[1] and 'radial-gradient' in gloss[2], (theme,gloss)
+    root.evaluate('e => delete e.dataset.lesnoyTheme')
     page.locator('#data-menu').tap()
     dialog=page.locator('#editor-dialog')
     assert dialog.is_visible()

@@ -12,7 +12,6 @@ html.sheet-app[data-lesnoy-theme="night"]{
   --close-hover:#454545;
 }
 html.sheet-app body > dialog:is(#editor-dialog,#ts-dialog,#private-sync-dialog):not(#mobile-menu *){background-color:var(--dialog-base)}
-html.sheet-app[data-lesnoy-theme="night"].virtual-landscape:not(.custom-menu-layout) #mobile-menu{background-color:var(--dialog-base)}
 dialog .dialog-top h2{min-width:0;overflow-wrap:anywhere}
 dialog :is(.ts-check,.form-actions>.button){min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
 dialog .ts-check{align-items:flex-start}
@@ -87,5 +86,33 @@ html.sheet-app[data-lesnoy-theme="night"] :is(.date-control,.ts-month-label):foc
   html.sheet-app :is(.date-control,.ts-month-label):focus-within{
     outline:2px solid Highlight;
     outline-offset:-2px;
+  }
+}
+
+/* Frost just the horizontal drawer, not the table, dialogs or whole menu opacity. */
+html.sheet-app.landscape-sheet:is(.virtual-landscape,:not(.virtual-landscape)) #mobile-menu{
+  --drawer-fallback:#e7e7e7;
+  --drawer-glass:radial-gradient(ellipse at 10% 0%,#ffffff45,transparent 58%),linear-gradient(152deg,#edededc7,#dededeb0);
+  background:var(--drawer-fallback);
+}
+html.sheet-app.landscape-sheet[data-lesnoy-theme="night"] #mobile-menu{
+  --drawer-fallback:#232323;
+  --drawer-glass:radial-gradient(ellipse at 10% 0%,#ffffff18,transparent 58%),linear-gradient(152deg,#252525d1,#181818bb);
+  background:var(--drawer-fallback);
+}
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  html.sheet-app.landscape-sheet:is(.virtual-landscape,:not(.virtual-landscape)) #mobile-menu,
+  html.sheet-app.landscape-sheet[data-lesnoy-theme="night"] #mobile-menu{
+    background:var(--drawer-glass);
+    -webkit-backdrop-filter:blur(34px) saturate(.85);
+    backdrop-filter:blur(34px) saturate(.85);
+  }
+}
+@media (prefers-reduced-transparency:reduce), (forced-colors:active){
+  html.sheet-app.landscape-sheet:is(.virtual-landscape,:not(.virtual-landscape)) #mobile-menu,
+  html.sheet-app.landscape-sheet[data-lesnoy-theme="night"] #mobile-menu{
+    background:var(--drawer-fallback);
+    -webkit-backdrop-filter:none;
+    backdrop-filter:none;
   }
 }
