@@ -151,7 +151,6 @@
     // Ограничиваем площадь и длину Canvas для мобильных браузеров.
     const scaleLimit = Math.min(Math.sqrt(15_000_000 / (WIDTH * height)), 16000 / height);
     const scale = Math.min(printQuality ? 6 : 2, scaleLimit);
-    const previousPrintWidth = Math.floor(WIDTH * Math.min(4, scaleLimit));
     canvas.width = Math.floor(WIDTH * scale);
     canvas.height = Math.floor(height * scale);
     ctx.scale(canvas.width / WIDTH, canvas.height / height);
@@ -226,14 +225,14 @@
         canvas.toBlob(result => result ? resolve(result) : reject(new Error('Не удалось создать PNG. Попробуйте закрыть лишние вкладки и повторить.')), 'image/png');
       });
     } finally { canvas.width = 1; canvas.height = 1; }
-    // More rendered pixels, not upscaling; keep the same physical print size.
-    if (printQuality) blob = await withDpi(blob, Math.round(400 * width / previousPrintWidth));
+    // Fit a landscape A4 sheet with 10 mm margins without touching the PNG pixels.
+    if (printQuality) blob = await withDpi(blob, Math.ceil(25.4 * Math.max(width / 277, pixelHeight / 190)));
     return { blob, filename: `lesnoy-grafik-${weekKey}${printQuality ? "-a4" : ""}.png`, width, height: pixelHeight };
   }
 
   // pHYs задаёт физическое разрешение файла, не пересжимая пиксели.
   async function withDpi(blob, dpi) {
-    if (!Number.isInteger(dpi) || dpi < 72 || dpi > 1200) throw new Error('Неверное разрешение PNG.');
+    if (!Number.isInteger(dpi) || dpi < 72 || dpi > 2400) throw new Error('Неверное разрешение PNG.');
     const buffer = blob.arrayBuffer ? await blob.arrayBuffer() : await new Promise((resolve,reject) => {
       const reader = new root.FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = () => reject(new Error('Не удалось подготовить PNG для печати.')); reader.readAsArrayBuffer(blob);
     });

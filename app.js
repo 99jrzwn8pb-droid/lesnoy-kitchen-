@@ -588,7 +588,7 @@
     modal('Данные и помощь',`<div class="menu-buttons data-menu-main">
       ${$('private-shift-sync-control')?action('private-shift-sync-control','Синхронизация смен'):''}
       ${$('rotate-sheet')&&!$('rotate-sheet').hidden?action('rotate-sheet',$('rotate-sheet').title):''}
-      ${monthly?action('ts-recurring-menu','Автозаполнение табеля'):printWeekButton()}
+      ${monthly?action('ts-recurring-menu','Автозаполнение табеля'):''}
     </div>
     <details class="data-menu-section" id="data-menu-files">
       <summary>Файлы и резервные копии</summary>
@@ -613,7 +613,6 @@
       <div class="menu-buttons"><button id="help-button" class="button">Как заполнять график</button></div>
       <p class="dialog-note">График и табель хранятся в этом браузере. Синхронизация, если она включена, передаёт смены, но не заменяет полную резервную копию.</p>
     </details>`,(body) => {
-      bindWeekPrint(body);
       const jsonExport = body.querySelector('#json-export');
       const jsonImport = body.querySelector('#json-import');
       if (jsonExport) jsonExport.onclick = exportJSON;
@@ -632,13 +631,8 @@
   function help() {
     modal('Быстрое заполнение',`<p class="dialog-note">1. Выберите неделю календарём или стрелками.<br>2. Выберите смену в панели и нажимайте пустые ячейки.<br>3. Нажмите заполненную ячейку: можно изменить время начала и окончания или удалить смену. Для пустой ячейки сначала включите «Время вручную». Окончание раньше начала означает следующий день.<br>4. Для быстрого удаления выберите «⌫ Удалить смену» в панели и нажимайте ячейки.<br>5. Нажмите имя сотрудника или название цеха, чтобы изменить его.<br>6. Кнопка «Скопировать смены» копирует открытую неделю в буфер обмена. Пятница и суббота выделены жёлтым.<br>7. Для отправки команде нажмите «Скачать PNG».</p><dl class="key-guide"><dt>Стрелки</dt><dd>Переход между ячейками</dd><dt>Enter / пробел</dt><dd>Добавить смену или открыть редактор заполненной ячейки</dd><dt>1–9</dt><dd>Выбрать смену в панели</dd><dt>Delete</dt><dd>Удалить смену из ячейки</dd><dt>F2</dt><dd>Редактор отдельной ячейки</dd><dt>⌘Z / Ctrl+Z</dt><dd>Отменить последнее изменение</dd><dt>⌘V / Ctrl+V</dt><dd>Вставить диапазон смен из Excel начиная с выбранной ячейки. Обозначения должны совпадать с панелью.</dd></dl><p class="dialog-note">Страница закреплена. Сжимайте два пальца для уменьшения графика, разводите для увеличения. Одним пальцем перемещайте лист. Имена, даты и смены масштабируются вместе. Кнопка «Весь график» возвращает общий вид. На Mac также работают трекпад и кнопки «−»/«+». Нажмите телефон, чтобы позвонить.</p>`);
   }
-  function printWeekButton() { return '<button class="button" type="button" data-print-week>Печать А4</button>'; }
-  function bindWeekPrint(body) {
-    body.querySelector('[data-print-week]')?.addEventListener('click',()=>window.LesnoySchedulePrint.open(modal));
-  }
   function pngDialog() {
-    modal('График сотрудников',`<img id="png-preview" class="png-preview" alt="Предпросмотр графика кухни" hidden><p class="dialog-note" id="png-status" role="status">Готовим всю таблицу…</p><div class="png-actions"><button id="png-share" class="button primary" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 13V2m-4 4 4-4 4 4M5 9H3v8h14V9h-2"/></svg><span>Поделиться</span></button><a id="png-open" class="button small" target="_blank" rel="noopener" hidden>Открыть PNG</a>${printWeekButton()}</div>`,(body) => {
-      bindWeekPrint(body);
+    modal('График сотрудников',`<img id="png-preview" class="png-preview" alt="Предпросмотр графика кухни" hidden><p class="dialog-note" id="png-status" role="status">Готовим всю таблицу…</p><div class="png-actions"><button id="png-share" class="button primary" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 13V2m-4 4 4-4 4 4M5 9H3v8h14V9h-2"/></svg><span>Поделиться</span></button><a id="png-open" class="button small" target="_blank" rel="noopener" hidden>Открыть PNG</a></div>`,(body) => {
       const img = body.querySelector('#png-preview');
       const status = body.querySelector('#png-status');
       const open = body.querySelector('#png-open');
@@ -650,17 +644,22 @@
           const result = await window.LesnoyPNG.render(snapshot,week,{includePhones:true,printQuality:true});
           if (seq !== exportSequence || !dialog.open) return;
           if (exportURL) URL.revokeObjectURL(exportURL);
-          exportURL = URL.createObjectURL(result.blob);
+          // Preview, fallback and native Share all use this exact original file.
+          const shareFile = new File([result.blob],result.filename,{type:'image/png'});
+          exportURL = URL.createObjectURL(shareFile);
           img.src = exportURL; img.hidden = false;
           status.textContent = `Вся таблица · ${result.width} × ${result.height} px`;
-          const shareFile = new File([result.blob],result.filename,{type:'image/png'});
           let canShare = false;
           try { canShare = typeof navigator.share === 'function' && !!navigator.canShare?.({files:[shareFile]}); } catch (_) { /* Open PNG remains available. */ }
           open.href = exportURL;
           open.hidden = canShare;
           share.hidden = !canShare;
           share.onclick = async () => {
-            try { await navigator.share({files:[shareFile]}); }
+            try {
+              const sharing = navigator.share({files:[shareFile]});
+              if (!sharing || typeof sharing.then !== 'function') throw new Error('share unavailable');
+              await sharing;
+            }
             catch (error) { if (error.name !== 'AbortError' && seq === exportSequence && dialog.open) { open.hidden = false; toast('Не удалось поделиться. Можно открыть PNG отдельно.'); } }
           };
         } catch (error) { if (seq === exportSequence && dialog.open) status.textContent = 'Не удалось создать PNG. ' + error.message; }
