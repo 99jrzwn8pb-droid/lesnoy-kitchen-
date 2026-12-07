@@ -116,3 +116,37 @@ html.sheet-app.landscape-sheet[data-lesnoy-theme="night"] #mobile-menu{
     backdrop-filter:none;
   }
 }
+
+/* Menu dialogs share the drawer's frosted look without making their contents transparent. */
+html.sheet-app{
+  --dialog-glass:radial-gradient(ellipse at 12% 0%,#ffffff4d,transparent 58%),linear-gradient(150deg,#fafafacf,#e7e7e7b5);
+  --dialog-shade:#29292936;
+}
+html.sheet-app[data-lesnoy-theme="night"]{
+  --dialog-glass:radial-gradient(ellipse at 12% 0%,#ffffff1d,transparent 58%),linear-gradient(150deg,#292929d1,#1a1a1ab8);
+  --dialog-shade:#0005;
+}
+/* Blur the page once, in the modal backdrop. A second blur on the panel can
+   render as a flat fill in WebKit. Keep the solid base as the fallback. */
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  html.sheet-app body > dialog:is(#editor-dialog,#ts-dialog,#private-sync-dialog):not(#mobile-menu *){
+    background:var(--dialog-glass);
+    -webkit-backdrop-filter:none;
+    backdrop-filter:none;
+  }
+  html.sheet-app body > dialog:is(#editor-dialog,#ts-dialog,#private-sync-dialog)::backdrop{
+    background:var(--dialog-shade);
+    -webkit-backdrop-filter:blur(13px) saturate(.8);
+    backdrop-filter:blur(13px) saturate(.8);
+  }
+}
+@media (prefers-reduced-transparency:reduce), (forced-colors:active){
+  html.sheet-app body > dialog:is(#editor-dialog,#ts-dialog,#private-sync-dialog):not(#mobile-menu *){
+    background:var(--dialog-base);
+  }
+  html.sheet-app body > dialog:is(#editor-dialog,#ts-dialog,#private-sync-dialog)::backdrop{
+    background:var(--dialog-shade);
+    -webkit-backdrop-filter:none;
+    backdrop-filter:none;
+  }
+}

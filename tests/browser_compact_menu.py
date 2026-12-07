@@ -204,7 +204,7 @@ def virtual_landscape(page, width):
     root.evaluate('e => delete e.dataset.lesnoyTheme')
     page.locator('#data-menu').tap()
     dialog=page.locator('#editor-dialog')
-    assert dialog.is_visible()
+    glass_dialog(dialog)
     assert dialog.evaluate("""e=>{const r=e.getBoundingClientRect();return r.left>=-1 && r.right<=innerWidth+1 && r.top>=-1 && r.bottom<=innerHeight+1 && Math.abs(r.width-e.offsetHeight)<1 && Math.abs(r.height-e.offsetWidth)<1;}""")
     page.locator('#close-dialog').tap()
     page.locator('#ts-open').tap()
@@ -256,19 +256,29 @@ def fast_interaction_checks(page):
     assert all(result.values()), result
 
 
+def glass_dialog(dialog):
+    assert dialog.is_visible()
+    result=dialog.evaluate("""e=>{
+      const s=getComputedStyle(e), b=getComputedStyle(e,'::backdrop');
+      return [s.backgroundColor,s.backgroundImage.includes('radial-gradient'),
+              (b.getPropertyValue('backdrop-filter')||b.getPropertyValue('-webkit-backdrop-filter')).includes('blur(13px)'),s.opacity]
+    }""")
+    assert result==['rgba(0, 0, 0, 0)',True,True,'1'],result
+
+
 def visual_theme_dialogs(page):
     page.set_viewport_size({'width':320,'height':700})
     page.locator('#ts-back').click()
     week = page.locator('#schedule')
     sheet = week.evaluate("e=>[getComputedStyle(e).backgroundColor,getComputedStyle(e.querySelector('th.weekend')).backgroundColor]")
-    for name,base in [('day','rgb(245, 245, 245)'),('night','rgb(35, 35, 35)')]:
+    for name in ['day','night']:
         page.locator('#data-menu').click()
         if name == 'night': page.locator('#lesnoy-theme-toggle').click()
-        assert page.locator('#editor-dialog').evaluate('e=>getComputedStyle(e).backgroundColor') == base, (name,base,page.locator('#editor-dialog').evaluate('e=>[getComputedStyle(e).backgroundColor,document.documentElement.className,document.documentElement.dataset.lesnoyTheme]'))
+        glass_dialog(page.locator('#editor-dialog'))
         assert page.locator('#close-dialog').evaluate("e=>getComputedStyle(e).borderColor") == 'rgba(0, 0, 0, 0)'
         page.locator('[data-month-action="private-shift-sync-control"]').click()
         sync = page.locator('#private-sync-dialog')
-        assert sync.evaluate("e=>getComputedStyle(e).backgroundColor") == base
+        glass_dialog(sync)
         assert sync.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
         assert sync.locator('input[type=password][name=key]').count() == 1
         assert sync.locator('input[name=key]').evaluate("e=>document.activeElement!==e")
@@ -279,7 +289,9 @@ def visual_theme_dialogs(page):
     page.locator('#ts-open').click()
     assert not page.locator('#ts-month-label').inner_text().endswith('г.')
     page.locator('#ts-green-mark').press('ArrowDown')
+    glass_dialog(page.locator('#ts-dialog'))
     page.locator('#ts-mark-extra-report').click()
+    glass_dialog(page.locator('#ts-dialog'))
     color = lambda selector: page.locator(selector).evaluate("e=>getComputedStyle(e).backgroundColor")
     assert color('.ts-extra-ng .ts-extra-totals span:first-child') != color('.ts-extra-group:not(.ts-extra-ng) .ts-extra-totals span:first-child')
     assert color('.ts-extra-ng .ts-extra-totals span+span') == color('.ts-extra-group:not(.ts-extra-ng) .ts-extra-totals span+span') == 'rgb(56, 56, 56)'
