@@ -749,3 +749,30 @@ test('stale preview cannot write to newer storage or use a changed week',t=>{
   assert.match(h.q('.transfer-stale').textContent,/Ничего не перенесено/);
  }
 });
+
+test('private archive hides just a December monthly row, survives reload and leaves signed history intact',async t=>{
+ const shared=storageFixture(), b=JSON.parse(shared.get(MONTHLY));
+ b.days['test-shift']={'2026-11-04':{value:1,confirmed:true,note:'История'}};
+ shared.set(MONTHLY,JSON.stringify(b));
+ const h=harness(t,shared), original=shared.get(WEEKLY);
+ const {remoteStep,isCommand}=require(path.join(site,'private-shift-sync.js'));
+ const device='3747f287-951f-4ac3-8ceb-d5fef0b921ad';
+ h.w.localStorage.setItem('lesnoy:remote-timesheet-device:v1',device);
+ const command={v:7,id:'cf205712-b915-408f-9bea-81461fa630ba',device,expires:new Date(Date.now()+60000).toISOString(),archiveRow:['Тестовый повар','2026-12']};
+ assert.equal(isCommand(command,device),true);
+ assert.equal(isCommand({...command,edits:[]},device),false);
+ const fetcher=async url=>{
+  if(!url.includes('/contents/'))return {ok:true,json:async()=>({id:1459104420,private:true,visibility:'private',archived:false,default_branch:'main'})};
+  const file=url.split('/').pop().split('?')[0];
+  const data={'timesheet-device.json':{v:1,device},'timesheet-inbox.json':command}[file];
+  return data?{ok:true,json:async()=>({path:file,type:'file',encoding:'base64',sha:'test',content:Buffer.from(JSON.stringify(data)).toString('base64')})}:{status:404};
+ };
+ const result=await remoteStep(h.w,h.w.localStorage,fetcher,'github_pat_'+'x'.repeat(30),device);
+ assert.equal(result.last.section,'timesheet-archive-row'); assert.equal(result.last.state,'applied'); assert.equal(result.last.changed,1);
+ assert.ok(h.q(h.cell('test-shift','2026-11-04')));
+ assert.equal(h.read().days['test-shift']['2026-11-04'].note,'История');
+ h.month('2026-12');assert.equal(h.w.document.querySelector(h.cell('test-shift','2026-12-01')),null);
+ assert.ok(h.q(h.cell('test-salary','2026-12-01')));
+ const reopened=harness(t,shared);reopened.month('2027-01');assert.equal(reopened.w.document.querySelector(reopened.cell('test-shift','2027-01-01')),null);
+ assert.equal(shared.get(WEEKLY),original);
+});

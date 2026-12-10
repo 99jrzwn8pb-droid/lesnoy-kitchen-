@@ -37,7 +37,7 @@
   function col(index) { let result = ''; for (; index; index = Math.floor((index-1)/26)) result = String.fromCharCode(65+(index-1)%26)+result; return result; }
   function dayName(month, d) { return WEEKDAYS[new Date(C.dateOf(month,d)+'T12:00:00Z').getUTCDay()]; }
   function monthLabel(month) { return new Intl.DateTimeFormat('ru-RU',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(month+'-01T12:00:00Z')).replace(/\s*г\.$/,''); }
-  function data(book,schedule,month) { C.checkMonth(month); const copy=C.validateBook(book); return {book:copy,list:C.employees(copy,schedule),l:layout(month)}; }
+  function data(book,schedule,month) { C.checkMonth(month); const copy=C.validateBook(book); return {book:copy,list:C.visibleEmployees(copy,schedule,month),l:layout(month)}; }
   function noteText(cell) { const n=cell.note; return typeof n==='string'?n:n&&Array.isArray(n.texts)?n.texts.map(x=>x.text||'').join(''):''; }
   function exportedNote(x) { return '[LESNOY:'+ (x.confirmed?'confirmed':'draft') +']\n'+x.note; }
   function readNote(cell) {

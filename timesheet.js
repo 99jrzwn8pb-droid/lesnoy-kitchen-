@@ -23,7 +23,7 @@ let markChoice='green';
 const markButton=$('ts-green-mark');
 markButton.setAttribute('aria-haspopup','dialog');
 const schedule=()=>window.LesnoySchedule?window.LesnoySchedule.getState():C.load(storage).state;
-const people=()=>T.employees(book,schedule());
+const people=()=>T.visibleEmployees(book,schedule(),month);
 const cell=(id,date)=>book.days[id]?.[date];
 const io=()=>{if(!window.LesnoyTimesheetIO)throw Error('Модуль Excel и PNG не загрузился. Обновите страницу.');return window.LesnoyTimesheetIO;};
 function toast(message){window.LesnoyNotice?.show(message,5000);}
@@ -445,6 +445,19 @@ function applyRemoteShifts(edits, allowFacts, extraOnly=false) {
  return {state:'applied',changed};
 }
 
+function applyRemoteArchiveRow(name,from){
+ if(!storage||dirty||external||loaded.error||dialog.open)return {state:'busy'};
+ const latest=T.load(storage);
+ if(latest.error||latest.recovered||JSON.stringify(latest.book)!==JSON.stringify(T.validateBook(book)))return {state:'busy'};
+ const before=T.validateBook(book), result=T.archiveEmptyRow(book,schedule(),name,from);
+ if(result.changed){
+  book=T.save(storage,result.book);
+  rememberChange(before);
+  try{render();toast('Строка убрана из табеля. История сохранена.');}catch(_){}
+ }
+ return {state:'applied',changed:result.changed};
+}
+
 /* Single shift rate, same month profile as the extra-shift ledger. No writes. */
 function readRemoteShiftRate(name, requestedMonth){
  if(!storage||dirty||external||loaded.error)return {state:'busy'};
@@ -470,7 +483,7 @@ function readRemoteShiftRates(requestedMonth){
  return {state:'read',shiftRates};
 }
 
-window.LesnoyTimesheet={refreshRoster:()=>{if(active)render();},canAcceptRoster:()=>!dirty&&!external&&!loaded.error,readRemoteShiftRate,readRemoteShiftRates,applyRemoteShifts:(edits,allowFacts)=>applyRemoteShifts(edits,allowFacts),applyRemoteExtraShifts:edits=>applyRemoteShifts(edits,true,true),transferHistoryChoice,runTransferHistory:direction=>{if(transferHistoryChoice(direction))navigateHistory(direction);},clearTransferRedo:()=>{if(future.some(entry=>entry.week)){future.length=0;updateHistoryControls();}},getBook:()=>T.validateBook(book),getMonth:()=>month,open,close,importData,importFile,revealEmployee:button=>view?view.reveal(button):button.scrollIntoView({block:'nearest',inline:'nearest'})};
+window.LesnoyTimesheet={refreshRoster:()=>{if(active)render();},canAcceptRoster:()=>!dirty&&!external&&!loaded.error,readRemoteShiftRate,readRemoteShiftRates,applyRemoteArchiveRow,applyRemoteShifts:(edits,allowFacts)=>applyRemoteShifts(edits,allowFacts),applyRemoteExtraShifts:edits=>applyRemoteShifts(edits,true,true),transferHistoryChoice,runTransferHistory:direction=>{if(transferHistoryChoice(direction))navigateHistory(direction);},clearTransferRedo:()=>{if(future.some(entry=>entry.week)){future.length=0;updateHistoryControls();}},getBook:()=>T.validateBook(book),getMonth:()=>month,open,close,importData,importFile,revealEmployee:button=>view?view.reveal(button):button.scrollIntoView({block:'nearest',inline:'nearest'})};
 updateHistoryControls();
 
 /* Scoped draft transfers do not replace the month or modify roster/payroll. */

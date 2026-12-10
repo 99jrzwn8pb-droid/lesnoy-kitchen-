@@ -80,7 +80,7 @@
     return checkMonth(date.toISOString().slice(0, 7));
   }
   function createBook(month) {
-    return { version: 2, people: {}, roster: [], days: {}, confirmed: {}, overrides: {}, profiles: {}, aliases: {}, mergedRows: {}, scheduleSources: {}, selectedMonth: monthKey(month), updatedAt: new Date().toISOString() };
+    return { version: 2, people: {}, roster: [], days: {}, confirmed: {}, overrides: {}, profiles: {}, aliases: {}, mergedRows: {}, scheduleSources: {}, archivedFrom: {}, selectedMonth: monthKey(month), updatedAt: new Date().toISOString() };
   }
   function readProfile(p) {
     record(p, 'Ставка');
@@ -116,6 +116,8 @@
         out.days[id][date] = { value: cell.value, confirmed: cell.confirmed, note: text(cell.note, 200, 'Примечание', true), ...(normalizeMark(cell.marked)?{marked:normalizeMark(cell.marked)}:{}) };
       }
     }
+    const archived = input.archivedFrom === undefined ? {} : record(input.archivedFrom, 'Архив строк табеля');
+    for (const [id, from] of Object.entries(archived)) { person(id); month(from); out.archivedFrom[id] = from; }
     const sources = input.scheduleSources === undefined ? {} : record(input.scheduleSources, 'Связи с графиком');
     let sourceCount = 0;
     for (const [id, row] of Object.entries(sources)) {
@@ -197,6 +199,25 @@
     }
     if (result.length > 200) fail('В табеле больше 200 сотрудников.');
     return result;
+  }
+  function visibleEmployees(book,schedule,month) {
+    checkMonth(month);
+    return employees(book,schedule).filter(p => !book.archivedFrom?.[p.id] || month < book.archivedFrom[p.id] ||
+      Object.keys(book.days[p.id] || {}).some(date => date.startsWith(month+'-')) || totals(book,p.id,month).amount !== 0);
+  }
+  function archiveEmptyRow(book,schedule,name,from) {
+    checkMonth(from);
+    const next=validateBook(book), hits=employees(next,schedule).filter(p=>p.name===name);
+    if(hits.length!==1)throw Error('employee');
+    const id=hits[0].id, existing=next.archivedFrom[id];
+    if(existing===from)return {book:next,changed:0};
+    if(existing)throw Error('conflict');
+    if(Object.keys(next.days[id]||{}).some(d=>d.slice(0,7)>=from) ||
+       Object.keys(next.overrides[id]||{}).some(m=>m>=from) ||
+       (profile(next,id,from).type==='salary'&&profile(next,id,from).rate>0) ||
+       Object.entries(next.profiles).some(([m,people])=>m>=from&&people[id]?.type==='salary'&&people[id].rate>0))throw Error('row-data');
+    next.archivedFrom[id]=from;
+    return {book:next,changed:1};
   }
   // Строку без должности помещаем в уже существующий цех из недельного графика.
   function completeRosterDepartments(book, schedule) {
@@ -491,5 +512,5 @@
     } catch (_) { /* Успешная запись основного табеля не отменяется ошибкой копии. */ }
     return next;
   }
-  return { STORAGE_KEY, BACKUP_KEY, MARK_COLORS, markKey, markColor, markFromArgb, normalizeMark, createBook, validateBook, load, save, monthKey, checkMonth, dayCount, dateOf, addMonths, parseDate, normalizeName, employees, completeRosterDepartments, mergeImportedDuplicates, employeeMap, resolveEmployee, profile, totals, extraShiftSummary, monthlyTotal, snapshotProfiles, syncWeeklyRoster, importWeek, weekTransferEntries, cancelWeekTransfer };
+  return { STORAGE_KEY, BACKUP_KEY, MARK_COLORS, markKey, markColor, markFromArgb, normalizeMark, createBook, validateBook, load, save, monthKey, checkMonth, dayCount, dateOf, addMonths, parseDate, normalizeName, employees, visibleEmployees, archiveEmptyRow, completeRosterDepartments, mergeImportedDuplicates, employeeMap, resolveEmployee, profile, totals, extraShiftSummary, monthlyTotal, snapshotProfiles, syncWeeklyRoster, importWeek, weekTransferEntries, cancelWeekTransfer };
 });
