@@ -67,7 +67,7 @@ def glass_controls(page, monthly):
       const action = css(monthly?'#ts-import-week':'#sync-timesheet');
       const drawer = document.documentElement.classList.contains('landscape-sheet');
       const panelElement = document.querySelector(drawer?'#mobile-menu':monthly?'.ts-controls':'.week-toolbar');
-      const panel = getComputedStyle(panelElement, !drawer && innerWidth<=760 ? '::before' : null);
+      const panel = getComputedStyle(panelElement);
       const selected = css(monthly?'#ts-open':'#ts-back');
       const secondary = css('#data-menu');
       const history = css(monthly?'#ts-redo-action':'#week-redo-action');
@@ -101,6 +101,27 @@ def visual_seams(page, monthly, drawer=False):
       };
     }""", {'monthly':monthly,'drawer':drawer})
     assert all(result.values()), result
+
+
+def consistent_spacing(page, monthly, drawer=False):
+    sample = page.evaluate("""({monthly,drawer}) => {
+      const by=s=>document.querySelector(s), css=e=>getComputedStyle(e);
+      const nav=by(monthly?'.ts-controls':'.week-toolbar');
+      const paint=by(monthly?'.ts-paint':'.paint-toolbar');
+      const zoom=by(monthly?'.ts-view-controls':'.table-hint');
+      const date=by(monthly?'.ts-month-picker':'.week-picker');
+      const next=by('.week-shortcuts');
+      const narrow=innerWidth<761||drawer;
+      const close=(a,b)=>Math.abs(a-b)<1;
+      const aligned = drawer || [nav,paint,zoom].every(e=>css(e).paddingInlineStart==='8px'&&css(e).paddingInlineEnd==='8px');
+      return {
+        aligned,
+        compact: [nav,paint,zoom].every(e=>css(e).paddingBlockStart==='6px'&&css(e).paddingBlockEnd==='6px'),
+        gap:monthly||!narrow||close(next.getBoundingClientRect().top-date.getBoundingClientRect().bottom,6),
+        noSeam:getComputedStyle(nav,'::before').content==='none'
+      };
+    }""", {'monthly':monthly,'drawer':drawer})
+    assert all(sample.values()),sample
 
 
 def week_grid(page):
@@ -339,6 +360,7 @@ def run(browser,url):
             page.mouse.move(0,0)
             glass_controls(page,monthly)
             visual_seams(page,monthly)
+            consistent_spacing(page,monthly)
             if not monthly: week_grid(page)
             if monthly:
                 for id in ['ts-png','ts-export','ts-backup','ts-restore','ts-csv','ts-brush-confirmed']:assert not page.locator('#'+id).is_visible()
@@ -358,6 +380,7 @@ def run(browser,url):
         page.mouse.move(0,0)
         glass_controls(page,monthly)
         visual_seams(page,monthly,True)
+        consistent_spacing(page,monthly,True)
         if not monthly: week_grid(page)
         verify_data_menu(page,monthly)
         assert page.locator('#ts-body' if monthly else '#table-scroll').bounding_box()['height']>380
