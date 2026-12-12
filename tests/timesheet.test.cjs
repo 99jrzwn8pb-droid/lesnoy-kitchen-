@@ -837,3 +837,33 @@ test('private archive hides just a December monthly row, survives reload and lea
  const reopened=harness(t,shared);reopened.month('2027-01');assert.equal(reopened.w.document.querySelector(reopened.cell('test-shift','2027-01-01')),null);
  assert.equal(shared.get(WEEKLY),original);
 });
+
+test('ФОТ planner counts confirmed future shifts once and saves only a separate local draft', t=>{
+ const h=harness(t);
+ const NativeDate=h.w.Date;
+ h.w.Date=class extends NativeDate{constructor(...a){super(...(a.length?a:['2026-12-12T12:45:00Z']))}};
+ h.month('2026-12');
+ h.q('#ts-brush-confirmed').checked=true;
+ h.click('[data-ts-brush="1"]');h.click(h.cell('test-shift','2026-12-12'));
+ h.click(h.cell('test-shift','2026-12-13'));
+ const old=h.read(), original=h.shared.get(MONTHLY), weekly=h.shared.get(WEEKLY);
+ const amount=selector=>Number(h.q(selector).textContent.replace(/[^0-9]/g,''));
+ const change=(selector,value)=>{const el=h.q(selector);el.value=value;el.dispatchEvent(new h.w.Event('input',{bubbles:true}));};
+ h.click('#ts-fot-open');
+ assert.equal(h.q('#ts-dialog-title').textContent,'План ФОТ');
+ assert.equal(amount('[data-fot-base]'),43400);
+ assert.equal(h.w.document.querySelectorAll('[data-fot-units]').length,1);
+ change('[data-fot-units]','0.5');
+ assert.equal(amount('[data-fot-total]'),44000);
+ change('#ts-fot-form [name=cap]','43000');
+ assert.match(h.q('[data-fot-gap]').textContent,/Выше потолка/);
+ h.click('#ts-dialog-close');h.click('#ts-fot-open');
+ assert.equal(h.q('[data-fot-units]').value,'0.5');
+ assert.equal(amount('[data-fot-total]'),44000);
+ h.click('[data-fot-suggest]');
+ assert.equal(h.q('[data-fot-units]').value,'0');
+ assert.equal(amount('[data-fot-total]'),43400);
+ assert.deepEqual(h.read(),old);
+ assert.equal(h.shared.get(MONTHLY),original);
+ assert.equal(h.shared.get(WEEKLY),weekly);
+});

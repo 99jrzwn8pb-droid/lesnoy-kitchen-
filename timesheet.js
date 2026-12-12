@@ -138,6 +138,86 @@ function openExtraShifts(back){
    '<p class="dialog-note">Суммы только за подтверждённые смены. «НГ» не входит в итог зелёных допсмен. Сводка не меняет общий итог и ФОТ.</p>',()=> $('ts-dialog-close').focus({preventScroll:true}),back);
 }
 
+// The planner reads the displayed tab and never writes to the timesheet book.
+function fotDraft(rows, daysLeft, cap, reserve) {
+ const budget=Math.max(0,cap-reserve-rows.reduce((sum,r)=>sum+r.base,0));
+ const half=r=>Math.ceil(r.rate*50-1e-8);
+ const want=rows.map(r=>r.fixed||!r.rate?0:Math.min(Math.max(0,daysLeft*3-2*r.future),Math.max(0,2*r.fact*daysLeft/Math.max(1,r.day)-2*r.future)));
+ const price=want.reduce((sum,v,i)=>sum+v*half(rows[i]),0);
+ const share=want.map(n=>price>0?n*Math.min(1,budget/price):0);
+ const units=share.map((v,i)=>Math.max(0,Math.min(Math.floor(daysLeft*3-2*rows[i].future),Math.floor(v))));
+ let left=budget-units.reduce((sum,n,i)=>sum+n*half(rows[i]),0);
+ [...units.keys()].sort((a,b)=>(share[b]-units[b])-(share[a]-units[a])).forEach(i=>{
+  if(share[i]>units[i]&&units[i]+1<=daysLeft*3-2*rows[i].future&&half(rows[i])<=left){units[i]++;left-=half(rows[i]);}
+ });
+ return units.map(n=>Math.max(0,n)/2);
+}
+function openFotPlan(){
+ if(!active)return;
+ const m=month,key='lesnoy:fot-draft:v1:'+m, days=T.dayCount(m);
+ const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Moscow',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+ const day=today.slice(0,7)===m?Number(today.slice(8)):today.slice(0,7)>m?days:0;
+ const remaining=days-day, list=people();
+ const rows=list.map(({id,name})=>{
+  const p=T.profile(book,id,m),tot=T.totals(book,id,m);
+  const fixed=p.type==='salary'||tot.override!==undefined;
+  const fact=Object.entries(book.days[id]||{}).filter(([date,x])=>x.confirmed&&date.startsWith(m+'-')&&Number(date.slice(8))<=day).reduce((sum,[,x])=>sum+x.value,0);
+  return {id,name,rate:p.rate,fixed,manual:tot.override!==undefined,day,fact,future:Math.max(0,tot.shifts-fact),base:Math.round(tot.amount*100)};
+ });
+ const missing=rows.filter(r=>!r.fixed&&!(r.rate>0));
+ let saved=null;try{saved=JSON.parse(storage?.getItem(key)||'null');}catch(_){}
+ const matching=saved?.day===day&&saved?.ids?.length===rows.length&&rows.every((r,i)=>saved.ids[i]===r.id);
+ const cap=Number.isInteger(saved?.cap)&&saved.cap>=0&&saved.cap<=100000000? saved.cap:2000000;
+ const reserve=Number.isInteger(saved?.reserve)&&saved.reserve>=0&&saved.reserve<=100000000? saved.reserve:20000;
+ const suggested=fotDraft(rows,remaining,cap*100,reserve*100);
+ const editable=r=>!r.fixed&&r.rate>0&&remaining>0;
+ const values=rows.map((r,i)=>matching&&editable(r)&&Number.isFinite(saved.plan?.[i])&&saved.plan[i]>=0&&saved.plan[i]<=Math.max(0,Math.floor(remaining*3-2*r.future)/2)&&Number.isInteger(2*saved.plan[i])? saved.plan[i]:suggested[i]);
+ const line=(r,i)=>{
+  const amount=esc(money(r.base/100));
+  const detail=r.manual?'Ручная сумма на месяц':r.fixed?'Оклад за месяц':num(r.fact)+' факт до '+day+'-го'+(r.future?' · '+num(r.future)+' учтено после':'')+' · '+(r.rate?money(r.rate)+' / смена':'нет ставки');
+  return '<li class="ts-extra-person"><div class="ts-extra-person-head"><div><strong>'+esc(r.name)+'</strong><small>'+esc(detail)+'</small></div><strong data-fot-amount="'+i+'">'+amount+'</strong></div>'+
+   (editable(r)?'<label class="field">Ещё смен сверх уже внесённых<input type="number" min="0" max="'+Math.max(0,Math.floor(remaining*3-2*r.future)/2)+'" step="0.5" inputmode="decimal" data-fot-units="'+i+'" value="'+values[i]+'" required></label>':'')+'</li>';
+ };
+ const span=day===0?'Весь месяц':remaining?'Новые смены: '+(day+1)+'–'+days+' числа':'Месяц закончился';
+ modal('План ФОТ','<p><strong>'+esc(monthName(m))+'</strong> · '+esc(span)+'</p>'+
+  '<form class="form-grid" id="ts-fot-form"><label class="field">Потолок, ₽<input type="number" name="cap" min="0" max="100000000" step="1" inputmode="numeric" value="'+cap+'" required></label>'+
+  '<label class="field">Желаемый запас, ₽<input type="number" name="reserve" min="0" max="100000000" step="1" inputmode="numeric" value="'+reserve+'" required></label>'+
+  '<div class="key-guide" aria-live="polite"><p>Уже учтено в табеле: <b data-fot-base></b></p><p>План на месяц: <b data-fot-total></b></p><p data-fot-gap></p></div>'+
+  (missing.length?'<p class="warning">Итог неполный: у '+missing.length+' чел. нет ставки. Не используй его как подтверждение лимита.</p>':'')+
+  '<p class="dialog-note">Оклады, ручные суммы и подтверждённые смены уже включены. Меняются только будущие смены в черновике, не табель. Черновик хранится на этом устройстве.</p>'+
+  '<button class="button" type="button" data-fot-suggest>Разложить по темпу</button>'+
+  '<ul class="ts-extra-list">'+rows.map(line).join('')+'</ul></form>',body=>{
+   const form=body.querySelector('form'),inputs=[...form.querySelectorAll('[data-fot-units]')];
+   const amounts=[...form.querySelectorAll('[data-fot-amount]')];
+   const base=rows.reduce((n,r)=>n+r.base,0);
+   const fromForm=()=>rows.map((r,i)=>Number(inputs.find(x=>Number(x.dataset.fotUnits)===i)?.value||0));
+   function update(persist){
+    const gap=form.querySelector('[data-fot-gap]');
+    form.querySelector('[data-fot-base]').textContent=money(base/100);
+    if(!form.checkValidity()){
+     form.querySelector('[data-fot-total]').textContent='—';gap.textContent='Проверь поля: неотрицательные суммы и смены с шагом 0,5.';gap.classList.add('warning');return;
+    }
+    const plan=fromForm(), ceiling=Number(form.elements.cap.value), buffer=Number(form.elements.reserve.value);
+    const total=rows.reduce((sum,r,i)=>{
+     const n=r.base+Math.round(r.rate*plan[i]*100);amounts[i].textContent=money(n/100);return sum+n;
+    },0);
+    const left=ceiling-total/100;
+    form.querySelector('[data-fot-total]').textContent=money(total/100);
+    gap.textContent=left<0?'Выше потолка: '+money(-left):'Остаток до потолка: '+money(left)+(left<buffer?' · меньше желаемого запаса':'');
+    gap.classList.toggle('warning',left<buffer);
+    if(persist)try{storage?.setItem(key,JSON.stringify({day,ids:rows.map(r=>r.id),cap:ceiling,reserve:buffer,plan}));}catch(_){}
+   }
+   form.oninput=()=>update(true);
+   form.onsubmit=e=>e.preventDefault();
+   form.querySelector('[data-fot-suggest]').onclick=()=>{
+    if(!form.elements.cap.reportValidity()||!form.elements.reserve.reportValidity())return;
+    const plan=fotDraft(rows,remaining,Number(form.elements.cap.value)*100,Number(form.elements.reserve.value)*100);
+    inputs.forEach(el=>{el.value=plan[Number(el.dataset.fotUnits)];});update(true);
+   };
+   update(false);$('ts-dialog-close').focus({preventScroll:true});
+  });
+}
+
 function showMarkPalette(returning=false){
  if(!active)return;
  modal('Цвет отметки','<div class="ts-color-palette">'+paletteMarkKeys.map(key=>'<button type="button" class="button" data-mark-color="'+key+'" aria-pressed="'+(key===markChoice)+'"><span aria-hidden="true" style="--ts-mark-color:#'+T.MARK_COLORS[key]+'"></span>'+esc(marks[key])+'</button>').join('')+'</div><p class="dialog-note">Нажми ячейку со сменой, чтобы её пометить. Повторное нажатие тем же цветом снимет отметку.</p><button type="button" id="ts-mark-extra-report" class="button">Дополнительные смены</button>',body=>{
@@ -375,6 +455,7 @@ markButton.onclick=e=>{
  markTap=isTap?{at:now,brush}:null;
  brush=brush==='green-mark'?null:'green-mark';updateBrushControls();
 };
+$('ts-fot-open')?.addEventListener('click',openFotPlan);
 $('ts-palette').onclick=e=>{const b=e.target.closest('[data-ts-brush]');if(b){brush=brush===b.dataset.tsBrush?null:b.dataset.tsBrush;updateBrushControls();}};
 document.addEventListener('lesnoy:schedulechange',updateHistoryControls);
 $('ts-undo-action').onclick=undo;$('ts-redo-action').onclick=redo;$('ts-import-week').onclick=syncOpenWeek;$('sync-timesheet').onclick=syncOpenWeek;$('ts-confirm').onclick=confirmMonth;
