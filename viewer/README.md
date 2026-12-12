@@ -17,3 +17,7 @@
 ## Тестовый стенд
 
 `npm test` проверяет шифрование, отказ при неверном ключе, проверку Access JWT, запрет записи и проверку закрытости хранилища. Для регрессии в двух мобильных профилях: установить Chromium через Playwright, выполнить `node viewer/build.mjs`, запустить `node tests/viewer-fixture-server.mjs`, затем `python tests/browser-viewer.py`. Этот локальный тест не подключается к рабочему GitHub или Cloudflare.
+
+## Вариант без Zero Trust: Supabase Auth
+
+Используется бесплатный отдельный Supabase проект без Data API и самостоятельной регистрации. Через панель Authentication создать только одобренного получателя, не отправляя письмо, и записать его UID. На Cloudflare Pages загрузить отдельным архивом содержимое `viewer/dist/` и сборку `viewer/supabase-worker.mjs` как `_worker.js` (esbuild, формат ESM, platform browser). Использовать отдельный домен Pages, чтобы токен и код не делили браузерное хранилище с рабочим сайтом. Не подключать GitHub App. Секреты Pages production: `AUTH_SUPABASE_URL`, `AUTH_PUBLISHABLE_KEY` (publishable, не service-role), `VIEWER_ID`, `VIEWER_EMAIL`, `GITHUB_READ_TOKEN` (Contents read-only, один проверенный закрытый репозиторий). Копия остаётся только в закрытом GitHub. Без всех параметров чтение закрыто по умолчанию. Не включать рабочую синхронизацию до проверки защищённого входа и чтения на тестовом наборе.

@@ -74,3 +74,26 @@ test('signed Access JWT must match approved email, issuer, audience and expiry',
   assert(!(await allowed(await jwt({},true),env,f,now)));
   assert(!(await allowed(await jwt(),{...env,VIEWER_EMAILS:'other@example.test'},f,now)));
 });
+test('Supabase login is same-origin, pins user ID, and stores only an HttpOnly token',async()=>{
+  const {supabaseRouter}=await import('../viewer/supabase-worker.mjs');
+  const env={AUTH_SUPABASE_URL:'https://abcdefghijklmnopqrst.supabase.co',AUTH_PUBLISHABLE_KEY:'sb_publishable_'+ 'a'.repeat(25),VIEWER_ID:'00000000-0000-0000-0000-000000000001',VIEWER_EMAIL:'fixture@example.test'};
+  const user={id:env.VIEWER_ID,email:env.VIEWER_EMAIL};
+  const u='https://reader.example';
+  const form=(origin=u,email=env.VIEWER_EMAIL)=>new Request(u+'/api/login',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({email,password:'fixture-only-long-enough'})});
+  const fetcher=async(path,init)=>{
+    assert(path.startsWith(env.AUTH_SUPABASE_URL+'/auth/v1/'));assert.equal(init.headers.apikey,env.AUTH_PUBLISHABLE_KEY);
+    if(path.endsWith('/user'))return Response.json(user);
+    return Response.json({user,access_token:'header.payload.signature',expires_in:3600,refresh_token:'no-exposure'});
+  };
+  assert.equal((await supabaseRouter(form('https://elsewhere.test'),env,fetcher)).status,403);
+  assert.equal((await supabaseRouter(form(u,'other@example.test'),env,fetcher)).status,401);
+  assert.equal((await supabaseRouter(form(),{...env,VIEWER_ID:'00000000-0000-0000-0000-000000000002'},fetcher)).status,401);
+  const a=await supabaseRouter(form(),env,fetcher);
+  assert.equal(a.status,204);assert.equal(await a.text(),'');assert.match(a.headers.get('set-cookie'),/HttpOnly; Secure; SameSite=Strict$/);
+  const req=()=>new Request(u+'/api/session',{headers:{cookie:a.headers.get('set-cookie').split(';')[0]}});
+  assert.equal((await supabaseRouter(req(),env,fetcher)).status,204);
+  assert.equal((await supabaseRouter(req(),env,async()=>Response.json({...user,email:'wrong@example.test'}))).status,401);
+  assert.equal((await supabaseRouter(new Request(u+'/api/snapshot',{method:'PUT'}),env,fetcher)).status,405);
+  const logout=await supabaseRouter(new Request(u+'/api/logout',{method:'POST',headers:{Origin:u}}),env,fetcher);
+  assert.equal(logout.status,204);assert.match(logout.headers.get('set-cookie'),/Max-Age=0/);
+});

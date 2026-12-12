@@ -5,6 +5,7 @@ const fmt=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:4});
 const money=n=>fmt.format(n)+' ₽';
 const status=s=>$('status').textContent=s;
 const rememberKey='lesnoy:viewer-unlock:v1';
+let passwordMode=false;
 let code='',tag='',data=null,busy=false,section='shift',initial=true,epoch=0;
 const table=$('table');
 function node(parent,type,text,options={}){const e=document.createElement(type);if(text!=null)e.textContent=text;for(const [k,v] of Object.entries(options))e.setAttribute(k,v);parent.append(e);return e;}
@@ -76,7 +77,7 @@ async function refresh(){
   try{
     const reply=await fetch('/api/snapshot',{cache:'no-store',credentials:'same-origin',redirect:'manual',headers:tag?{'If-None-Match':tag}:{},signal:AbortSignal.timeout(12000)});
     if(id!==epoch)return;
-    if(reply.type==='opaqueredirect'||[401,403].includes(reply.status)){stop('Доступ закрыт. Войди снова, обновив страницу.',false);return;}
+    if(reply.type==='opaqueredirect'||[401,403].includes(reply.status)){stop('Доступ закрыт. Войди снова.',false);if(passwordMode)$('login').hidden=false;return;}
     if(reply.status===404){status('Владелец ещё не включил полную синхронизацию. Проверю снова.');return;}
     if(reply.status===304){status('Данные актуальны · проверено '+new Date().toLocaleTimeString('ru-RU'));return;}
     if(!reply.ok)throw Error('Обновление недоступно.');
@@ -95,9 +96,39 @@ async function refresh(){
 }
 $('unlock').onsubmit=e=>{e.preventDefault();const input=$('code');const c=input.value.trim();if(!V.codePattern.test(c)){status('Проверь код просмотра.');return;}code=c;epoch++;try{if($('remember').checked)localStorage.setItem(rememberKey,c);else localStorage.removeItem(rememberKey);}catch(_){}input.value='';$('unlock').hidden=true;status('Читаю закрытую копию…');refresh();};
 $('shift').onclick=()=>{section='shift';render();};$('sheet').onclick=()=>{section='sheet';render();};
-$('week').onchange=$('month').onchange=render;$('lock').onclick=()=>stop('Просмотр закрыт. Для входа введи код.');
+$('week').onchange=$('month').onchange=render;$('lock').onclick=async()=>{
+  if(passwordMode){
+    stop('Просмотр закрыт.',false);
+    try{const r=await fetch('/api/logout',{method:'POST',cache:'no-store',credentials:'same-origin'});if(!r.ok)throw Error();$('login').hidden=false;}
+    catch(_){status('Просмотр закрыт. Не удалось завершить сеанс на сервере.');}
+    return;
+  }
+  stop('Просмотр закрыт. Для входа введи код.');
+};
 document.addEventListener('visibilitychange',refresh);window.addEventListener('online',refresh);window.addEventListener('focus',refresh);
 setInterval(refresh,20000);
-try{code=localStorage.getItem(rememberKey)||'';}catch(_){}
-if(V.codePattern.test(code))refresh();else stop('Введи код просмотра, который дал владелец.');
+function startUnlocked(){try{code=localStorage.getItem(rememberKey)||'';}catch(_){}
+if(V.codePattern.test(code))refresh();else stop('Введи код просмотра, который дал владелец.');}
+$('login').onsubmit=async e=>{
+  e.preventDefault();const form=$('login'),button=form.querySelector('button');
+  if(button.disabled)return;
+  button.disabled=true;const {email,password}=form.elements;const data={email:email.value,password:password.value};password.value='';
+  status('Вхожу…');try{
+    const r=await fetch('/api/login',{method:'POST',cache:'no-store',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+    if(r.ok){form.hidden=true;startUnlocked();}
+    else if(r.status===401)status('Проверь почту и пароль доступа.');
+    else if(r.status===429)status('Слишком много попыток. Попробуй позже.');
+    else status('Вход временно недоступен.');
+  }catch(_){status('Нет связи. Попробуй войти снова.');}
+  finally{button.disabled=false;}
+};
+(async()=>{
+  try{
+    const r=await fetch('/api/session',{cache:'no-store',credentials:'same-origin',redirect:'manual'});
+    if(r.status===401){passwordMode=true;$('login').hidden=false;status('Войди с учётной записью для просмотра.');}
+    else if(r.status===204){passwordMode=true;startUnlocked();}
+    else if(r.status===404){startUnlocked();}
+    else status('Вход временно недоступен. Обнови страницу.');
+  }catch(_){status('Нет связи. Обнови страницу.');}
+})();
 })();
