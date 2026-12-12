@@ -113,6 +113,23 @@
     const res=await request(fetcher,REPO+'/contents/'+path,token,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
     if(!res.ok)throw Error('Не удалось записать состояние правок.');
   }
+  const VIEW_KEY='lesnoy:private-viewer-code:v1';
+  async function updateViewer(fetcher,token,box,serialized){
+    // Recheck the target before each upload. The reader service never has write access.
+    await checkRepo(fetcher,token);
+    const url=REPO+'/contents/'+box.file;
+    const get=await request(fetcher,url+'?ref=main',token);
+    if(!get.ok&&get.status!==404)throw Error('Не удалось проверить закрытую копию для просмотра.');
+    const old=get.ok?await get.json():null;
+    if(old&&(old.path!==box.file||old.type!=='file'||!old.sha))throw Error('Неожиданный формат закрытой копии.');
+    const data=await box.seal(serialized.code,serialized.value);
+    const content=encode(JSON.stringify(data));
+    const body={branch:'main',message:'Update encrypted viewer snapshot',content,...(old?{sha:old.sha}:{})};
+    const saved=await request(fetcher,url,token,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    if(!saved.ok)throw Error('Закрытая копия для просмотра не обновилась. Повторю автоматически.');
+    const read=await request(fetcher,url+'?ref=main',token);
+    if(!read.ok||((await read.json()).content||'').replace(/\s/g,'')!==content)throw Error('Запись полной копии пока не подтверждена.');
+  }
   function isCommand(c,d) {
     if(!c||!UUID.test(c.id)||c.device!==d)return false;
     const monthly=c.v===1&&Array.isArray(c.edits)&&c.edits.length<=500&&typeof c.allowFacts==='boolean'&&!Object.hasOwn(c,'scheduleEdits');
@@ -189,6 +206,7 @@
     let storage;try{storage=win.localStorage;storage.getItem(KEY);}catch(_){return;}
     const button=doc.createElement('button');button.type='button';button.id='private-shift-sync-control';button.hidden=true;
     doc.body.append(button);
+    const viewer=win.LesnoyViewerCrypto;
     const dialog=doc.createElement('dialog');
     dialog.id='private-sync-dialog';
     dialog.setAttribute('aria-labelledby','private-sync-title');
@@ -209,12 +227,43 @@
         <label class="ts-check"><input type="checkbox" name="rates"> Разрешить список посменных ставок по запросу</label>
         <p class="dialog-note">Только имена и ставки за один запрошенный месяц. Оклады и выплаты не передаются. Список может остаться в истории закрытого GitHub.</p>
       </div>
+      <details data-viewer hidden>
+        <summary>Полный просмотр для коллеги</summary>
+        <p class="dialog-note">Отдельная зашифрованная копия включает ставки, оклады, выплаты и примечания. Включай только после настройки отдельного входа. Код передавай только тому, кому разрешён полный просмотр.</p>
+        <div class="form-actions"><button type="button" class="button" data-viewer-action>Включить полную копию</button><button type="button" class="button" data-viewer-copy hidden>Скопировать код просмотра</button></div>
+        <label class="field" data-viewer-reveal hidden>Код просмотра<input name="viewerCode" readonly autocomplete="off"></label>
+        <p class="dialog-note" aria-live="polite" data-viewer-status></p>
+      </details>
       <div class="form-actions"><button type="button" class="button" data-sync-stop>Отключить</button><button type="submit" class="button primary">Подключить</button></div>
     </form>`;
     doc.body.append(dialog);
     const form=dialog.querySelector('form'),status=form.querySelector('[role=status]'),input=form.elements.key,submit=form.querySelector('[type=submit]');
     const remoteToggle=form.elements.remote,rateToggle=form.elements.rate,ratesToggle=form.elements.rates;let running=false,last='',observed='',badKey=false,lastIssue='',lastPoll=0;
     function show(message){lastIssue=message;status.textContent=message;button.title=message;}
+    const viewPanel=form.querySelector('[data-viewer]'),viewAction=form.querySelector('[data-viewer-action]'),viewCopy=form.querySelector('[data-viewer-copy]'),viewReveal=form.querySelector('[data-viewer-reveal]'),viewStatus=form.querySelector('[data-viewer-status]');
+    let lastViewValue='',lastViewCode='',lastViewAttempt=0;
+    function refreshViewer(){
+      const code=storage.getItem(VIEW_KEY)||'';
+      viewPanel.hidden=!viewer||!getToken();
+      viewAction.textContent=code?'Остановить обновление копии':'Включить полную копию';
+      viewCopy.hidden=!code;
+    }
+    viewAction.onclick=()=>{
+      if(running||!getToken()||!viewer)return;
+      if(storage.getItem(VIEW_KEY)){
+        storage.removeItem(VIEW_KEY);viewReveal.hidden=true;form.elements.viewerCode.value='';
+        viewStatus.textContent='Обновление остановлено. Чтобы закрыть доступ к последней копии, отключи коллегу в настройках отдельного входа.';
+      }else{
+        storage.setItem(VIEW_KEY,viewer.generate());
+        viewStatus.textContent='Готовлю зашифрованную копию…';
+      }
+      lastViewAttempt=0;lastViewValue='';lastViewCode='';refreshViewer();run();
+    };
+    viewCopy.onclick=async()=>{
+      const code=storage.getItem(VIEW_KEY);if(!code)return;
+      try{await win.navigator.clipboard.writeText(code);viewStatus.textContent='Код скопирован.';}
+      catch(_){viewReveal.hidden=false;form.elements.viewerCode.value=code;form.elements.viewerCode.select();}
+    };
     function getToken(){try{return storage.getItem(KEY)||'';}catch(_){return '';}}
     function loaded(){
       const a=storage.getItem(C.STORAGE_KEY),b=storage.getItem(T.STORAGE_KEY);
@@ -239,13 +288,28 @@
         const now=new Date(),month=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0');
         const prev=T.addMonths(month,-1),next=T.addMonths(month,1);
         const stamp=month+'\n'+a+'\n'+b+'\n'+(device||'');
-        if(!connect && !receipt && stamp===observed)return;
+        const publish=async()=>{
+          const code=viewer&&storage.getItem(VIEW_KEY);if(!code||Date.now()-lastViewAttempt<10000)return;
+          const schedule=C.validateState(JSON.parse(a));
+          for(const person of schedule.employees)person.phone='';
+          const value=JSON.stringify({type:'lesnoy-combined-backup',version:1,schedule,timesheet:T.validateBook(JSON.parse(b))});
+          if(lastViewValue===value&&lastViewCode===code)return;
+          lastViewAttempt=Date.now();
+          try{
+            await updateViewer(fetcher,token,viewer,{code,value});
+            lastViewValue=value;lastViewCode=code;
+            viewStatus.textContent='Полная копия обновлена: '+new Date().toLocaleString('ru-RU');
+          }catch(e){viewStatus.textContent=e.name==='Error'?e.message:'Полная копия не обновилась. Повторю автоматически.';}
+        };
+        if(!connect && !receipt && stamp===observed){await publish();return;}
         const {count,csv}=P.build(C,T,JSON.parse(a),JSON.parse(b),prev+'-01',T.dateOf(next,T.dayCount(next)),!!device);
         if(!count&&receipt?.last.section==='roster-add'){await putJSON(fetcher,token,outbox,receipt.last,receipt.sha);return;}
         if(!count)throw Error('Нет смен за выбранный период. Закрытая копия не перезаписана.');
         if(connect||csv!==last||receipt?.last.changed)await store(fetcher,token,csv);
         if(receipt)await putJSON(fetcher,token,outbox,receipt.last,receipt.sha);
         if(connect)storage.setItem(KEY,token);
+        refreshViewer();
+        await publish();
         observed=stamp;last=csv;badKey=false;show(remoteIssue||'Последняя синхронизация: '+new Date().toLocaleString('ru-RU'));
       }catch(e){
         const msg=e.name==='AbortError'||e.name==='TimeoutError'||e.name==='TypeError'?'Нет связи с GitHub. Локальные смены не затронуты.':e.message;
@@ -256,7 +320,7 @@
     form.onsubmit=e=>{e.preventDefault();const token=input.value.trim();input.value='';show('Проверяю закрытое хранилище…');sync(token,true);};
     form.querySelector('[data-sync-stop]').onclick=()=>{if(running)return;storage.removeItem(KEY);storage.removeItem(DEVICE);storage.removeItem(RATE_OPT);storage.removeItem(RATES_OPT);remoteToggle.checked=false;rateToggle.checked=false;rateToggle.disabled=true;ratesToggle.checked=false;ratesToggle.disabled=true;last='';observed='';badKey=false;show('Синхронизация отключена. Ранее сохранённая копия остаётся в закрытом хранилище.');};
     dialog.querySelector('[data-sync-close]').onclick=()=>dialog.close();
-    dialog.addEventListener('close',()=>{input.value='';});
+    dialog.addEventListener('close',()=>{input.value='';form.elements.viewerCode.value='';viewReveal.hidden=true;});
     remoteToggle.onchange=()=>{
       if(remoteToggle.checked){
         if(!getToken()){remoteToggle.checked=false;show('Сначала подключи закрытую синхронизацию смен.');return;}
@@ -273,12 +337,12 @@
     };
     rateToggle.onchange=()=>setRateOpt(rateToggle,RATE_OPT);
     ratesToggle.onchange=()=>setRateOpt(ratesToggle,RATES_OPT);
-    button.onclick=()=>{const d=storage.getItem(DEVICE);remoteToggle.checked=!!d;rateToggle.disabled=ratesToggle.disabled=!d;rateToggle.checked=!!d&&storage.getItem(RATE_OPT)===d;ratesToggle.checked=!!d&&storage.getItem(RATES_OPT)===d;status.textContent=lastIssue||(getToken()?'Синхронизация подключена.':'Синхронизация выключена.');dialog.showModal();};
+    button.onclick=()=>{const d=storage.getItem(DEVICE);remoteToggle.checked=!!d;rateToggle.disabled=ratesToggle.disabled=!d;rateToggle.checked=!!d&&storage.getItem(RATE_OPT)===d;ratesToggle.checked=!!d&&storage.getItem(RATES_OPT)===d;status.textContent=lastIssue||(getToken()?'Синхронизация подключена.':'Синхронизация выключена.');refreshViewer();dialog.showModal();};
     const run=()=>sync(getToken());
     win.addEventListener('online',run);
     doc.addEventListener('visibilitychange',run);
     win.setInterval(run,5000);
     run();
   }
-  return {store,mount,isCommand,remoteStep};
+  return {store,mount,isCommand,remoteStep,updateViewer};
 });

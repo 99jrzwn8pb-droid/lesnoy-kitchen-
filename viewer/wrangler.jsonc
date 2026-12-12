@@ -1,0 +1,13 @@
+{
+  "name": "lesnoy-private-viewer",
+  "main": "./worker.mjs",
+  "compatibility_date": "2026-04-15",
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  "observability": { "enabled": false }
+}
