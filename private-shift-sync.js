@@ -316,6 +316,9 @@
           if(lastViewValue===value&&lastViewCode===code)return;
           lastViewAttempt=Date.now();
           try{
+            await checkRepo(fetcher,token);
+            const owner=await getJSON(fetcher,token,deviceFile);
+            if(owner&&(owner.data?.v!==1||owner.data.device!==device))throw Error('Полная копия закреплена за другим браузером. Обновление не отправлено.');
             await updateViewer(fetcher,token,viewer,{code,value});
             lastViewValue=value;lastViewCode=code;
             viewStatus.textContent='Полная копия обновлена: '+new Date().toLocaleString('ru-RU');

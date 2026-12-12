@@ -303,7 +303,8 @@ def visual_theme_dialogs(page):
         assert sync.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
         assert sync.locator('input[type=password][name=key]').count() == 1
         assert sync.locator('input[name=key]').evaluate("e=>document.activeElement!==e")
-        assert sync.locator('.form-actions .button').count() == 2
+        assert sync.locator('.private-sync-form > .form-actions .button').count() == 2
+        assert sync.locator('[data-viewer]').is_hidden(), 'Viewer setup stays hidden without a private connection'
         close = sync.locator('[data-sync-close]')
         form = sync.locator('.private-sync-form')
         before = close.bounding_box()

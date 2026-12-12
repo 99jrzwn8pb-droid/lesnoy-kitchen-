@@ -42,7 +42,14 @@ def run(browser,url):
  print(browser.browser_type.name+': mock command and verified receipt passed',flush=True)
  saved=page.evaluate('LesnoyTimesheet.getBook()');assert saved['days']['p']['2026-12-12']['marked']=='ng';assert page.evaluate('LesnoySchedule.getState()')==seed['s']
  page.reload(wait_until='networkidle');assert page.evaluate("LesnoyTimesheet.getBook().days.p['2026-12-12'].value")==1.5
- page.locator('#ts-open').click();page.locator('#data-menu').click();page.locator('#lesnoy-theme-toggle').click();page.locator('#close-dialog').click()
+ page.locator('#ts-open').click()
+ before_plan=page.evaluate('JSON.stringify([LesnoySchedule.getState(),LesnoyTimesheet.getBook()])')
+ page.locator('#ts-fot-open').click();assert page.locator('#ts-dialog-title').text_content()=='План ФОТ'
+ page.locator('[data-fot-units]').first.fill('0.5');page.locator('[data-fot-units]').first.dispatch_event('input')
+ assert page.locator('[data-fot-total]').text_content()
+ page.locator('#ts-dialog-close').click()
+ assert page.evaluate('JSON.stringify([LesnoySchedule.getState(),LesnoyTimesheet.getBook()])')==before_plan
+ page.locator('#data-menu').click();page.locator('#lesnoy-theme-toggle').click();page.locator('#close-dialog').click()
  assert page.locator('#ts-table').evaluate("e=>getComputedStyle(e).backgroundColor")=='rgb(255, 255, 255)'
  assert page.locator('meta[name=apple-mobile-web-app-capable]').get_attribute('content')=='yes'
  # Disable the test transport before measuring a large independent fixture.
@@ -64,7 +71,7 @@ def run(browser,url):
  installed=shell.new_page();installed.goto(url.rstrip('/')+'/index.html?launch=audit-shell',wait_until='networkidle')
  sw=installed.evaluate("async()=>{if(!navigator.serviceWorker)return false;return await Promise.race([navigator.serviceWorker.ready.then(()=>true),new Promise(resolve=>setTimeout(()=>resolve(false),10000))]);}")
  assert sw,(browser.browser_type.name,'standalone service worker not ready');shell.close()
- return {'browser':browser.browser_type.name,'mock_chat_to_app_to_receipt':'passed','standalone_entry_and_service_worker':'emulated; passed','large_table_rows':200,'large_table_cells':6200,'reload_and_open_seconds':round(elapsed,3),'landscape_and_white_table_in_night':'passed'}
+ return {'browser':browser.browser_type.name,'mock_chat_to_app_to_receipt':'passed','standalone_entry_and_service_worker':'emulated; passed','payroll_planner_read_only':'passed','large_table_rows':200,'large_table_cells':6200,'reload_and_open_seconds':round(elapsed,3),'landscape_and_white_table_in_night':'passed'}
 if __name__=='__main__':
  parser=argparse.ArgumentParser();parser.add_argument('--url',default='http://127.0.0.1:8765');args=parser.parse_args()
  with sync_playwright() as p:
