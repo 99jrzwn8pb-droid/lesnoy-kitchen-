@@ -5,3 +5,7 @@ node_modules/
 *резерв*.json
 private/
 tests/artifacts/
+
+/viewer/dist/
+/viewer/.wrangler/
+/viewer/.dev.vars*
