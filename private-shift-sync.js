@@ -125,7 +125,9 @@
     const person=c.v===6&&Array.isArray(c.addEmployee)&&c.addEmployee.length===2
       &&Object.keys(c).every(k=>['v','id','device','expires','addEmployee'].includes(k));
     const archive=c.v===7&&Array.isArray(c.archiveRow)&&c.archiveRow.length===2&&typeof c.archiveRow[0]==='string'&&c.archiveRow[0].trim()===c.archiveRow[0]&&c.archiveRow[0].length>0&&c.archiveRow[0].length<=100&&typeof c.archiveRow[1]==='string'&&RATE_MONTH.test(c.archiveRow[1])&&Object.keys(c).every(k=>['v','id','device','expires','archiveRow'].includes(k));
-    if((!monthly&&!weekly&&!extra&&!rate&&!rates&&!person&&!archive)||(!archive&&Object.hasOwn(c,'archiveRow'))||(!extra&&Object.hasOwn(c,'extraEdits'))||(!rate&&Object.hasOwn(c,'rateQuery'))||(!rates&&Object.hasOwn(c,'ratesMonth'))||(!person&&Object.hasOwn(c,'addEmployee')))return false;
+    const newYear=c.v===8&&Array.isArray(c.ngEdits)&&c.ngEdits.length>0&&c.ngEdits.length<=75
+      &&Object.keys(c).every(k=>['v','id','device','expires','ngEdits'].includes(k));
+    if((!monthly&&!weekly&&!extra&&!rate&&!rates&&!person&&!archive&&!newYear)||(!archive&&Object.hasOwn(c,'archiveRow'))||(!newYear&&Object.hasOwn(c,'ngEdits'))||(!extra&&Object.hasOwn(c,'extraEdits'))||(!rate&&Object.hasOwn(c,'rateQuery'))||(!rates&&Object.hasOwn(c,'ratesMonth'))||(!person&&Object.hasOwn(c,'addEmployee')))return false;
     const now=Date.now(), expires=Date.parse(c.expires);
     return Number.isFinite(expires)&&now<expires&&expires-now<=(rate||rates?900000:86400000);
   }
@@ -160,17 +162,19 @@
     let last=null;
     try{last=JSON.parse(storage.getItem(LAST));}catch(_){}
     if(last?.id===command.id&&last?.device===d)return {last,sha:remote?.sha};
-    const weekly=command.v===2, extra=command.v===3, person=command.v===6, archive=command.v===7;
+    const weekly=command.v===2, extra=command.v===3, person=command.v===6, archive=command.v===7, newYear=command.v===8;
     if(archive&&typeof win.LesnoyTimesheet.applyRemoteArchiveRow!=='function')return null;
     if(person&&typeof win.LesnoySchedule?.applyRemoteEmployee!=='function')return null;
     if(weekly&&typeof win.LesnoySchedule?.applyRemoteSchedule!=='function')return null;
+    if(newYear&&typeof win.LesnoyTimesheet.applyRemoteNewYearShifts!=='function')return null;
     if(extra&&typeof win.LesnoyTimesheet.applyRemoteExtraShifts!=='function')return null;
     let result;
-    try{result=archive?win.LesnoyTimesheet.applyRemoteArchiveRow(...command.archiveRow):person?win.LesnoySchedule.applyRemoteEmployee(command.addEmployee):extra?win.LesnoyTimesheet.applyRemoteExtraShifts(command.extraEdits):weekly?win.LesnoySchedule.applyRemoteSchedule(command.scheduleEdits):win.LesnoyTimesheet.applyRemoteShifts(command.edits,command.allowFacts);}
+    try{result=archive?win.LesnoyTimesheet.applyRemoteArchiveRow(...command.archiveRow):person?win.LesnoySchedule.applyRemoteEmployee(command.addEmployee):newYear?win.LesnoyTimesheet.applyRemoteNewYearShifts(command.ngEdits):extra?win.LesnoyTimesheet.applyRemoteExtraShifts(command.extraEdits):weekly?win.LesnoySchedule.applyRemoteSchedule(command.scheduleEdits):win.LesnoyTimesheet.applyRemoteShifts(command.edits,command.allowFacts);}
     catch(e){result={state:'rejected',reason:['invalid','employee','duplicate','conflict','fact','note','capacity','mark','row-data'].includes(e.message)?e.message:'save'};}
     if(result.state==='busy')return null;
     last={v:1,id:command.id,device:d,state:result.state,changed:result.changed??0,at:new Date().toISOString()};
     if(weekly)last.section='schedule';
+    if(newYear)last.section='timesheet-ng';
     if(extra)last.section='timesheet-extra';
     if(person)last.section='roster-add';
     if(archive)last.section='timesheet-archive-row';
@@ -199,7 +203,7 @@
       <p class="private-sync-status" role="status" aria-live="polite"></p>
       <div class="private-sync-options">
         <label class="ts-check"><input type="checkbox" name="remote"> Разрешить правки графика и табеля из чата на этом iPhone</label>
-        <p class="dialog-note">Точечные правки и зелёные допсмены подтягиваются, пока сайт открыт.</p>
+        <p class="dialog-note">Точечные правки, зелёные допсмены и отметки «НГ» подтягиваются, пока сайт открыт.</p>
         <label class="ts-check"><input type="checkbox" name="rate"> Разрешить запрос ставки за смену из чата</label>
         <p class="dialog-note">Только ставка одного сотрудника за запрошенный месяц, пока сайт открыт. Ответ может остаться в истории закрытого GitHub. Оклады и выплаты не передаются.</p>
         <label class="ts-check"><input type="checkbox" name="rates"> Разрешить список посменных ставок по запросу</label>

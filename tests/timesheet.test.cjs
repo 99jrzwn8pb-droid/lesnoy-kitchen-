@@ -517,6 +517,67 @@ test('private extra edits preserve existing notes and reject a different mark or
  assert.equal(Monthly.markKey(h.read().days['test-shift']['2026-11-04'].marked),'pink');
 });
 
+test('private New Year command saves a purple fact separately and leaves schedule unchanged',async t=>{
+ const h=harness(t);
+ const {remoteStep,isCommand}=require(path.join(site,'private-shift-sync.js'));
+ const original=h.shared.get(WEEKLY), device='3747f287-951f-4ac3-8ceb-d5fef0b921ad';
+ const deviceKey='lesnoy:remote-timesheet-device:v1';
+ h.w.localStorage.setItem(deviceKey,device);
+ const id='cf205712-b915-408f-9bea-81461fa630ba';
+ const command={v:8,id,device,expires:new Date(Date.now()+60000).toISOString(),ngEdits:realm(h,[['Тестовый повар','2026-11-06',null,[1.5,true]]])};
+ const fetcher=async url=>{
+  if(!url.includes('/contents/'))return {ok:true,json:async()=>({id:1459104420,private:true,visibility:'private',archived:false,default_branch:'main'})};
+  const file=url.split('/').pop().split('?')[0];
+  const data={'timesheet-device.json':{v:1,device},'timesheet-inbox.json':command}[file];
+  return data?{ok:true,json:async()=>({path:file,type:'file',encoding:'base64',sha:'test',content:Buffer.from(JSON.stringify(data)).toString('base64')})}:{status:404};
+ };
+ const run=()=>remoteStep(h.w,h.w.localStorage,fetcher,'github_pat_'+'x'.repeat(30),device);
+ assert.equal(isCommand(command,device),true);
+ assert.equal(isCommand({...command,edits:[]},device),false);
+ assert.equal(isCommand({...command,allowFacts:true},device),false);
+ assert.equal(isCommand({...command,ngEdits:[]},device),false);
+ h.w.localStorage.removeItem(deviceKey);
+ assert.equal(await run(),null);
+ h.w.localStorage.setItem(deviceKey,device);
+ const result=await run();
+ assert.equal(result.last.section,'timesheet-ng');
+ assert.equal(result.last.state,'applied');
+ assert.equal(result.last.changed,1);
+ const saved=JSON.parse(h.shared.get(MONTHLY)).days['test-shift']['2026-11-06'];
+ assert.equal(saved.confirmed,true);
+ assert.equal(saved.value,1.5);
+ assert.equal(Monthly.markKey(saved.marked),'ng');
+ assert.equal((await run()).last.id,result.last.id);
+ assert.equal(h.shared.get(WEEKLY),original);
+ openExtraFromPalette(h);
+ assert.equal(h.q('#ts-extra-fact').textContent,'0');
+ assert.equal(h.q('#ts-ng-fact').textContent,'1,5');
+ assert.match(h.q('#ts-ng-pay').textContent,/1\s?800 ₽/);
+});
+
+test('private New Year edits preserve existing notes and reject a different mark or stale data without saving any cell',t=>{
+ const shared=storageFixture(), b=JSON.parse(shared.get(MONTHLY));
+ b.days['test-shift']={
+  '2026-11-04':{value:1,confirmed:true,note:'Розовая',marked:'pink'},
+  '2026-11-05':{value:1,confirmed:true,note:'Сохранить'}
+ };
+ shared.set(MONTHLY,JSON.stringify(b));
+ const h=harness(t,shared), initial=shared.get(MONTHLY);
+ const apply=(...edits)=>h.w.LesnoyTimesheet.applyRemoteNewYearShifts(realm(h,edits));
+ const row=(day,expected,wanted)=>['Тестовый повар','2026-11-'+day,expected,wanted];
+ assert.throws(()=>apply(row('03',null,[1,true]),row('04',[1,true],[1,true])),/mark/);
+ assert.throws(()=>apply(row('05',null,[1,true])),/conflict/);
+ assert.throws(()=>apply(row('05',[1,true],[1.5,true])),/conflict/);
+ assert.throws(()=>apply(row('05',[1,true],null)),/invalid/);
+ assert.throws(()=>apply(row('05',[1,true],[1,false])),/invalid/);
+ assert.equal(shared.get(MONTHLY),initial);
+ assert.equal(apply(row('05',[1,true],[1,true])).changed,1);
+ assert.equal(apply(row('05',null,[1,true])).changed,0);
+ assert.equal(h.read().days['test-shift']['2026-11-05'].note,'Сохранить');
+ assert.equal(Monthly.markKey(h.read().days['test-shift']['2026-11-05'].marked),'ng');
+ assert.equal(Monthly.markKey(h.read().days['test-shift']['2026-11-04'].marked),'pink');
+});
+
 test('private rate query requires separate consent and returns only the monthly shift rate, without edits',async t=>{
  const h=harness(t);
  const {remoteStep,isCommand}=require(path.join(site,'private-shift-sync.js'));
