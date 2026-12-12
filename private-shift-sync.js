@@ -21,7 +21,7 @@
     for (const [week, people] of Object.entries(schedule.weeks)) {
       const dates = C.weekDates(week);
       for (const [id, shifts] of Object.entries(people)) shifts.forEach((value,i) => {
-        if (value && inRange(dates[i])) rows.push(['График', scheduleNames.get(id), dates[i], labels.get(value), 'План']);
+        if (value && inRange(dates[i])) rows.push(['График', scheduleNames.get(id), dates[i], labels.get(value), 'План', '']);
       });
     }
     const names = new Map(T.employees(book, schedule).map(p => [p.id, p.name]));
@@ -29,11 +29,11 @@
       for (const [date, cell] of Object.entries(days)) {
         if (!allTimesheet && !inRange(date)) continue;
         if (!names.has(id)) throw new Error('В табеле есть смена без строки сотрудника. Копия не обновлена.');
-        rows.push(['Табель', names.get(id), date, cell.value, cell.confirmed ? 'Факт' : 'Черновик']);
+        rows.push(['Табель', names.get(id), date, cell.value, cell.confirmed ? 'Факт' : 'Черновик', T.markKey(cell.marked) === 'green' ? 'Допсмена' : T.markKey(cell.marked) === 'ng' ? 'НГ' : '']);
       }
     }
     rows.sort((a,b) => a[2].localeCompare(b[2]) || a[0].localeCompare(b[0]) || a[1].localeCompare(b[1], 'ru'));
-    return {count: rows.length, csv: [['Раздел','Сотрудник','Дата','Смена','Статус'], ...rows].map(r=>r.map(csv).join(',')).join('\r\n')+'\r\n'};
+    return {count: rows.length, csv: [['Раздел','Сотрудник','Дата','Смена','Статус','Отметка'], ...rows].map(r=>r.map(csv).join(',')).join('\r\n')+'\r\n'};
   }
   return {build};
 });
@@ -89,6 +89,11 @@
   const RATES_OPT='lesnoy:remote-shift-rate-list-consent:v1';
   const RATE_MONTH=/^(19\d{2}|20\d{2}|21\d{2})-(0[1-9]|1[0-2])$/;
   const LAST='lesnoy:remote-timesheet-result:v1';
+  const RECEIPTS='lesnoy:remote-timesheet-receipts:v1';
+  const PENDING='lesnoy:remote-timesheet-pending:v1';
+  function readReceipts(storage){
+    try{const rows=JSON.parse(storage.getItem(RECEIPTS));if(Array.isArray(rows))return rows.filter(x=>x&&UUID.test(x.id)&&UUID.test(x.device)&&['applied','rejected'].includes(x.state)&&Number.isFinite(Date.parse(x.at))).slice(-256);}catch(_){}return [];
+  }
   const UUID=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
   const deviceFile='timesheet-device.json', inbox='timesheet-inbox.json', outbox='timesheet-outbox.json';
   async function checkRepo(fetcher,token){
@@ -146,7 +151,7 @@
       &&Object.keys(c).every(k=>['v','id','device','expires','ngEdits'].includes(k));
     if((!monthly&&!weekly&&!extra&&!rate&&!rates&&!person&&!archive&&!newYear)||(!archive&&Object.hasOwn(c,'archiveRow'))||(!newYear&&Object.hasOwn(c,'ngEdits'))||(!extra&&Object.hasOwn(c,'extraEdits'))||(!rate&&Object.hasOwn(c,'rateQuery'))||(!rates&&Object.hasOwn(c,'ratesMonth'))||(!person&&Object.hasOwn(c,'addEmployee')))return false;
     const now=Date.now(), expires=Date.parse(c.expires);
-    return Number.isFinite(expires)&&now<expires&&expires-now<=(rate||rates?900000:86400000);
+    return typeof c.expires==='string'&&Number.isFinite(expires)&&new Date(expires).toISOString()===c.expires&&now<expires&&expires-now<=(rate||rates?900000:86400000);
   }
   async function remoteStep(win,storage,fetcher,token,d) {
     if(!UUID.test(d)||typeof win.LesnoyTimesheet?.applyRemoteShifts!=='function')return null;
@@ -154,12 +159,18 @@
     if(storage.getItem(DEVICE)!==d)return null;
     const registered=await getJSON(fetcher,token,deviceFile);
     if(!registered)await putJSON(fetcher,token,deviceFile,{v:1,device:d},null);
-    else if(registered.data?.v!==1||registered.data?.device!==d)throw Error('Правки подключены в другом браузере. Здесь смены не менялись.');
+    else if(registered.data?.v!==1||registered.data?.device!==d){const error=Error('Правки подключены в другом браузере. Здесь смены не менялись.');error.code='DEVICE_MISMATCH';throw error;}
     const command=(await getJSON(fetcher,token,inbox))?.data;
-    if(!isCommand(command,d)||storage.getItem(DEVICE)!==d||win.document.visibilityState!=='visible')return null;
+    if(!command||!UUID.test(command.id)||command.device!==d||storage.getItem(DEVICE)!==d||win.document.visibilityState!=='visible')return null;
     const remote=await getJSON(fetcher,token,outbox);
-    if(remote?.data?.id===command.id)return null;
-    if(storage.getItem(DEVICE)!==d||win.document.visibilityState!=='visible'||!isCommand(command,d))return null;
+    if(remote?.data?.id===command.id&&remote.data.device===d&&['applied','rejected','read','unavailable'].includes(remote.data.state))return null;
+    if(storage.getItem(DEVICE)!==d||win.document.visibilityState!=='visible')return null;
+    let last=null;
+    try{last=JSON.parse(storage.getItem(LAST));}catch(_){}
+    const cached=readReceipts(storage).find(x=>x.id===command.id&&x.device===d);
+    if(cached)return {last:cached,sha:remote?.sha};
+    if(last?.id===command.id&&last?.device===d)return {last,sha:remote?.sha};
+    if(!isCommand(command,d))return null;
     if(command.v===5){
       if(storage.getItem(RATES_OPT)!==d||typeof win.LesnoyTimesheet.readRemoteShiftRates!=='function')return null;
       const result=win.LesnoyTimesheet.readRemoteShiftRates(command.ratesMonth);
@@ -176,18 +187,19 @@
       if(ok)last.shiftRate=result.shiftRate;
       return {last,sha:remote?.sha,expires:command.expires};
     }
-    let last=null;
-    try{last=JSON.parse(storage.getItem(LAST));}catch(_){}
-    if(last?.id===command.id&&last?.device===d)return {last,sha:remote?.sha};
     const weekly=command.v===2, extra=command.v===3, person=command.v===6, archive=command.v===7, newYear=command.v===8;
     if(archive&&typeof win.LesnoyTimesheet.applyRemoteArchiveRow!=='function')return null;
     if(person&&typeof win.LesnoySchedule?.applyRemoteEmployee!=='function')return null;
     if(weekly&&typeof win.LesnoySchedule?.applyRemoteSchedule!=='function')return null;
     if(newYear&&typeof win.LesnoyTimesheet.applyRemoteNewYearShifts!=='function')return null;
     if(extra&&typeof win.LesnoyTimesheet.applyRemoteExtraShifts!=='function')return null;
+    let pending=null;try{pending=JSON.parse(storage.getItem(PENDING));}catch(_){}
+    const payload=JSON.stringify(command),retry=pending?.id===command.id&&pending?.device===d&&pending?.payload===payload;
+    if(pending?.id===command.id&&pending?.device===d&&!retry)throw Error('Команда с этим id изменилась. Нужна новая команда.');
+    storage.setItem(PENDING,JSON.stringify({id:command.id,device:d,payload}));
     let result;
-    try{result=archive?win.LesnoyTimesheet.applyRemoteArchiveRow(...command.archiveRow):person?win.LesnoySchedule.applyRemoteEmployee(command.addEmployee):newYear?win.LesnoyTimesheet.applyRemoteNewYearShifts(command.ngEdits):extra?win.LesnoyTimesheet.applyRemoteExtraShifts(command.extraEdits):weekly?win.LesnoySchedule.applyRemoteSchedule(command.scheduleEdits):win.LesnoyTimesheet.applyRemoteShifts(command.edits,command.allowFacts);}
-    catch(e){result={state:'rejected',reason:['invalid','employee','duplicate','conflict','fact','note','capacity','mark','row-data'].includes(e.message)?e.message:'save'};}
+    try{result=archive?win.LesnoyTimesheet.applyRemoteArchiveRow(...command.archiveRow):person?win.LesnoySchedule.applyRemoteEmployee(command.addEmployee):newYear?win.LesnoyTimesheet.applyRemoteNewYearShifts(command.ngEdits):extra?win.LesnoyTimesheet.applyRemoteExtraShifts(command.extraEdits):weekly?win.LesnoySchedule.applyRemoteSchedule(command.scheduleEdits,{retry}):win.LesnoyTimesheet.applyRemoteShifts(command.edits,command.allowFacts,{retry});}
+    catch(e){result={state:'rejected',reason:['invalid','employee','duplicate','conflict','fact','note','capacity','mark','row-data','salary','department'].includes(e.message)?e.message:'save'};}
     if(result.state==='busy')return null;
     last={v:1,id:command.id,device:d,state:result.state,changed:result.changed??0,at:new Date().toISOString()};
     if(weekly)last.section='schedule';
@@ -197,6 +209,8 @@
     if(archive)last.section='timesheet-archive-row';
     if(result.reason)last.reason=result.reason;
     storage.setItem(LAST,JSON.stringify(last));
+    storage.setItem(RECEIPTS,JSON.stringify([...readReceipts(storage).filter(x=>x.id!==last.id||x.device!==d),last].slice(-256)));
+    storage.removeItem(PENDING);
     return {last,sha:remote?.sha};
   }
 
@@ -215,7 +229,7 @@
       <button id="private-sync-close" type="button" class="button square subtle" aria-label="Закрыть окно" data-sync-close>×</button>
     </div>
     <form class="form-grid private-sync-form">
-      <p class="dialog-note">Закрытая копия графика и табеля за прошлый, текущий и следующий месяц. Сохраняются только имена, даты, смены и статус. Телефоны, ставки, выплаты и заметки в копию не входят. GitHub хранит историю версий.</p>
+      <p class="dialog-note">Закрытая копия графика и табеля за прошлый, текущий и следующий месяц. При разрешённых правках из чата копируется весь сохранённый табель. Сохраняются имена, даты, смены, статус и отдельные отметки допсмен / НГ. Телефоны, ставки, выплаты и заметки в копию не входят. GitHub хранит историю версий.</p>
       <label class="field">Ключ GitHub для закрытого хранилища<input name="key" type="password" maxlength="400" autocomplete="off"></label>
       <p class="dialog-note">Подключай только на своём рабочем iPhone. Ключ останется в этом браузере, никому его не пересылай.</p>
       <p class="private-sync-status" role="status" aria-live="polite"></p>
@@ -274,8 +288,14 @@
       if(!token||running||(!connect&&badKey))return;
       running=true;submit.disabled=true;
       try{
+        const task=()=>syncBody(token,connect);
+        if(win.navigator?.locks?.request)await win.navigator.locks.request('lesnoy-private-shift-sync',{ifAvailable:true},lock=>lock?task():null);else await task();
+      }finally{running=false;submit.disabled=false;}
+    }
+    async function syncBody(token,connect){
+      try{
         const fetcher=win.fetch.bind(win),device=storage.getItem(DEVICE);let receipt=null,remoteIssue='';
-        if(!connect&&device&&doc.visibilityState==='visible'&&Date.now()-lastPoll>=30000){lastPoll=Date.now();try{receipt=await remoteStep(win,storage,fetcher,token,device);}catch(e){remoteIssue=e.message;show(remoteIssue);}}
+        if(!connect&&device&&doc.visibilityState==='visible'&&Date.now()-lastPoll>=30000){lastPoll=Date.now();try{receipt=await remoteStep(win,storage,fetcher,token,device);}catch(e){remoteIssue=e.message;show(remoteIssue);if(e.code==='DEVICE_MISMATCH')return;}}
         if(['shift-rate','shift-rates'].includes(receipt?.last.section)){
           const opt=receipt.last.section==='shift-rate'?RATE_OPT:RATES_OPT;
           if(storage.getItem(DEVICE)===device&&storage.getItem(opt)===device&&doc.visibilityState==='visible'&&Date.now()<Date.parse(receipt.expires)){
@@ -303,9 +323,13 @@
         };
         if(!connect && !receipt && stamp===observed){await publish();return;}
         const {count,csv}=P.build(C,T,JSON.parse(a),JSON.parse(b),prev+'-01',T.dateOf(next,T.dayCount(next)),!!device);
-        if(!count&&receipt?.last.section==='roster-add'){await putJSON(fetcher,token,outbox,receipt.last,receipt.sha);return;}
-        if(!count)throw Error('Нет смен за выбранный период. Закрытая копия не перезаписана.');
-        if(connect||csv!==last||receipt?.last.changed)await store(fetcher,token,csv);
+        if(!count&&!device&&!last)throw Error('Нет смен за выбранный период. Закрытая копия не перезаписана.');
+        if(connect||csv!==last||receipt?.last.changed){
+          await checkRepo(fetcher,token);
+          const owner=await getJSON(fetcher,token,deviceFile);
+          if(owner&&(owner.data?.v!==1||owner.data.device!==device))throw Error('Копия закреплена за другим браузером. Здесь закрытая копия не перезаписана.');
+          await store(fetcher,token,csv);
+        }
         if(receipt)await putJSON(fetcher,token,outbox,receipt.last,receipt.sha);
         if(connect)storage.setItem(KEY,token);
         refreshViewer();
@@ -315,7 +339,7 @@
         const msg=e.name==='AbortError'||e.name==='TimeoutError'||e.name==='TypeError'?'Нет связи с GitHub. Локальные смены не затронуты.':e.message;
         badKey=msg.startsWith('Нет доступа');
         show(msg);
-      }finally{running=false;submit.disabled=false;}
+      }
     }
     form.onsubmit=e=>{e.preventDefault();const token=input.value.trim();input.value='';show('Проверяю закрытое хранилище…');sync(token,true);};
     form.querySelector('[data-sync-stop]').onclick=()=>{if(running)return;storage.removeItem(KEY);storage.removeItem(DEVICE);storage.removeItem(RATE_OPT);storage.removeItem(RATES_OPT);remoteToggle.checked=false;rateToggle.checked=false;rateToggle.disabled=true;ratesToggle.checked=false;ratesToggle.disabled=true;last='';observed='';badKey=false;show('Синхронизация отключена. Ранее сохранённая копия остаётся в закрытом хранилище.');};

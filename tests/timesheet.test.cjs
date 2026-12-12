@@ -867,3 +867,24 @@ test('ФОТ planner counts confirmed future shifts once and saves only a separa
  assert.equal(h.shared.get(MONTHLY),original);
  assert.equal(h.shared.get(WEEKLY),weekly);
 });
+test('audit: salary employees cannot receive new green or NG marks through chat or palette; legacy marks remain readable',t=>{
+ const h=harness(t),weekly=h.shared.get(WEEKLY);
+ for(const method of ['applyRemoteExtraShifts','applyRemoteNewYearShifts'])assert.throws(()=>h.w.LesnoyTimesheet[method](realm(h,[['Тестовый помощник','2026-11-06',null,[1,true]]])),/salary/);
+ assert.equal(h.read().days['test-salary']?.['2026-11-06'],undefined);
+ h.q('#ts-brush-confirmed').checked=true;h.click('[data-ts-brush="1"]');h.click(h.cell('test-salary','2026-11-06'));const saved=h.shared.get(MONTHLY);
+ for(const color of ['green','ng']){h.q('#ts-green-mark').dispatchEvent(new h.w.KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true,cancelable:true}));h.click('[data-mark-color="'+color+'"]');h.click(h.cell('test-salary','2026-11-06'));assert.equal(h.shared.get(MONTHLY),saved);}
+ assert.equal(h.shared.get(WEEKLY),weekly);
+});
+
+test('audit: a monthly command retry after a receipt storage failure reports applied without duplicating history',async t=>{
+ const h=harness(t),{remoteStep}=require(path.join(site,'private-shift-sync.js')),device='3747f287-951f-4ac3-8ceb-d5fef0b921ad';h.w.localStorage.setItem('lesnoy:remote-timesheet-device:v1',device);
+ const command={v:1,id:'cf205712-b915-408f-9bea-81461fa630ba',device,expires:new Date(Date.now()+60000).toISOString(),allowFacts:false,edits:realm(h,[['Тестовый повар','2026-11-05',null,[.5,false]]])};
+ const fetcher=async url=>{if(!url.includes('/contents/'))return {ok:true,json:async()=>({id:1459104420,private:true,visibility:'private',default_branch:'main'})};const file=url.split('/').pop().split('?')[0],d={'timesheet-device.json':{v:1,device},'timesheet-inbox.json':command}[file];return d?{ok:true,json:async()=>({path:file,type:'file',encoding:'base64',sha:'test',content:Buffer.from(JSON.stringify(d)).toString('base64')})}:{status:404};};
+ h.setFailWrites(key=>key==='lesnoy:remote-timesheet-result:v1');await assert.rejects(remoteStep(h.w,h.w.localStorage,fetcher,'github_pat_'+'x'.repeat(30),device),/Quota/);const saved=h.shared.get(MONTHLY);h.setFailWrites(false);
+ const retry=await remoteStep(h.w,h.w.localStorage,fetcher,'github_pat_'+'x'.repeat(30),device);assert.equal(retry.last.state,'applied');assert.equal(retry.last.changed,0);assert.equal(h.shared.get(MONTHLY),saved);h.click('#ts-undo-action');assert.equal(h.read().days['test-shift']?.['2026-11-05'],undefined);
+});
+
+test('audit: weekly command retry recognizes a canonical overnight interval and remains undoable once',t=>{
+ const h=harness(t),edits=realm(h,[['Тестовый повар','2026-11-05',null,'15:30-03:30']]);const apply=()=>h.w.LesnoySchedule.applyRemoteSchedule(edits,{retry:true});
+ assert.equal(apply().changed,1);const saved=h.shared.get(WEEKLY);assert.equal(apply().changed,0);assert.equal(h.shared.get(WEEKLY),saved);h.click('#ts-back');h.click('#week-undo-action');assert.equal(h.w.LesnoySchedule.getState().weeks['2026-11-02']?.['test-shift']?.[3]||'','');
+});

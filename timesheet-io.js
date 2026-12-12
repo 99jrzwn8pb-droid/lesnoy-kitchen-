@@ -179,6 +179,8 @@
     for(const x of rows){if(!book.roster.some(p=>p.id===x.id)){book.roster.push({id:x.id,name:x.name,role:x.role});employeesAdded++;}else {const p=book.roster.find(p=>p.id===x.id);p.name=x.name;p.role=x.role;}
       // Only affected people and this month are replaced. Weekly schedule and defaults stay untouched.
       const days=book.days[x.id] ||= {};for(const date of Object.keys(days))if(date.startsWith(month+'-'))delete days[date];Object.assign(days,x.days);importedCells+=Object.keys(x.days).length;
+      // Imported rows replace this month independently of earlier weekly transfers.
+      if(book.scheduleSources[x.id])for(const date of Object.keys(book.scheduleSources[x.id]))if(date.startsWith(month+'-'))delete book.scheduleSources[x.id][date];
       book.profiles[month][x.id]={type:x.mode,rate:x.rate};if(book.overrides[x.id])delete book.overrides[x.id][month];if(x.override)(book.overrides[x.id] ||= {})[month]=x.pay;
     }
     book.selectedMonth=month;book.updatedAt=new Date().toISOString();const validated=C.validateBook(book);

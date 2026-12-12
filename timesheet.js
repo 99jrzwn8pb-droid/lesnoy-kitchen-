@@ -107,7 +107,7 @@ function open(){rememberView('timesheet');if(!active){oldStatus={text:$('save-st
 function close(){rememberView('schedule');if(!active)return;active=false;$('ts-panel').hidden=true;$('schedule-panel').hidden=false;document.documentElement.classList.remove('monthly-active');$('ts-open').setAttribute('aria-pressed','false');$('ts-back').setAttribute('aria-pressed','true');$('export-png').onclick=weeklyPNG;if(oldStatus){$('save-status').textContent=oldStatus.text;$('save-status').classList.toggle('error',oldStatus.error);}window.LesnoySchedule?.refresh();}
 function applyCell(id,date,value,confirmed,note){return commit(next=>{const row=next.days[id]||={};if(value===null)delete row[date];else row[date]={value,confirmed,note:note||'',...(row[date]?.marked?{marked:row[date].marked}:{})};});}
 function focusCell(id,date){const b=$('ts-table').querySelector('[data-ts-person="'+id+'"][data-date="'+date+'"]');if(b){b.focus({preventScroll:true});view?.reveal(b);}}
-function toggleColorMark(id,date){if(!cell(id,date)){toast('Сначала поставь смену в эту ячейку.');return;}commit(next=>{const x=next.days[id][date];if(T.markKey(x.marked)===markChoice)delete x.marked;else x.marked=T.normalizeMark(markChoice);});focusCell(id,date);}
+function toggleColorMark(id,date){if(!cell(id,date)){toast('Сначала поставь смену в эту ячейку.');return;}if(['green','ng'].includes(markChoice)&&T.markKey(cell(id,date).marked)!==markChoice&&T.profile(book,id,date.slice(0,7)).type==='salary'){toast('Окладникам дополнительные смены не ставятся.');return;}commit(next=>{const x=next.days[id][date];if(T.markKey(x.marked)===markChoice)delete x.marked;else x.marked=T.normalizeMark(markChoice);});focusCell(id,date);}
 function extraShiftSection(summary,ng=false){
  const prefix=ng?'ts-ng':'ts-extra';
  const heading=ng?'НГ':'Зелёные допсмены';
@@ -484,7 +484,7 @@ if(!loaded.error){const repaired=T.mergeImportedDuplicates(book,schedule());if(J
 updateHistoryControls();
 
 /* Private remote edits: compare selected cells before assigning any changes. */
-function applyRemoteShifts(edits, allowFacts, requestedMark=null) {
+function applyRemoteShifts(edits, allowFacts, requestedMark=null, retry=false) {
  if(!storage||dirty||external||loaded.error||dialog.open) return {state:'busy'};
  if(!Array.isArray(edits)||edits.length>500||typeof allowFacts!=='boolean')throw Error('invalid');
  const latest=T.load(storage);
@@ -506,7 +506,8 @@ function applyRemoteShifts(edits, allowFacts, requestedMark=null) {
   const old=cell(id,date), oldState=old?[old.value,old.confirmed]:null;
   const same=JSON.stringify(oldState)===JSON.stringify(wanted);
   const mark=T.markKey(old?.marked);
-  if(requestedMark&&same&&mark===requestedMark)continue; // Safe local retry after a receipt failure.
+  if(requestedMark&&T.profile(book,id,date.slice(0,7)).type==='salary')throw Error('salary');
+  if(same&&((requestedMark&&mark===requestedMark)||retry))continue; // Safe local retry after a receipt failure.
   if(JSON.stringify(oldState)!==JSON.stringify(expected))throw Error('conflict');
   if(requestedMark&&mark&&mark!==requestedMark)throw Error('mark');
   if(requestedMark&&old&&old.value!==wanted[0])throw Error('conflict');
@@ -564,7 +565,7 @@ function readRemoteShiftRates(requestedMonth){
  return {state:'read',shiftRates};
 }
 
-window.LesnoyTimesheet={refreshRoster:()=>{if(active)render();},canAcceptRoster:()=>!dirty&&!external&&!loaded.error,readRemoteShiftRate,readRemoteShiftRates,applyRemoteArchiveRow,applyRemoteShifts:(edits,allowFacts)=>applyRemoteShifts(edits,allowFacts),applyRemoteExtraShifts:edits=>applyRemoteShifts(edits,true,'green'),applyRemoteNewYearShifts:edits=>applyRemoteShifts(edits,true,'ng'),transferHistoryChoice,runTransferHistory:direction=>{if(transferHistoryChoice(direction))navigateHistory(direction);},clearTransferRedo:()=>{if(future.some(entry=>entry.week)){future.length=0;updateHistoryControls();}},getBook:()=>T.validateBook(book),getMonth:()=>month,open,close,importData,importFile,revealEmployee:button=>view?view.reveal(button):button.scrollIntoView({block:'nearest',inline:'nearest'})};
+window.LesnoyTimesheet={refreshRoster:()=>{if(active)render();},canAcceptRoster:()=>!dirty&&!external&&!loaded.error,readRemoteShiftRate,readRemoteShiftRates,applyRemoteArchiveRow,applyRemoteShifts:(edits,allowFacts,options)=>applyRemoteShifts(edits,allowFacts,null,options?.retry===true),applyRemoteExtraShifts:edits=>applyRemoteShifts(edits,true,'green'),applyRemoteNewYearShifts:edits=>applyRemoteShifts(edits,true,'ng'),transferHistoryChoice,runTransferHistory:direction=>{if(transferHistoryChoice(direction))navigateHistory(direction);},clearTransferRedo:()=>{if(future.some(entry=>entry.week)){future.length=0;updateHistoryControls();}},getBook:()=>T.validateBook(book),getMonth:()=>month,open,close,importData,importFile,revealEmployee:button=>view?view.reveal(button):button.scrollIntoView({block:'nearest',inline:'nearest'})};
 updateHistoryControls();
 
 /* Scoped draft transfers do not replace the month or modify roster/payroll. */

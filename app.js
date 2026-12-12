@@ -297,7 +297,7 @@
   }
   // A chat command edits only the confirmed addresses. Prepare the whole
   // batch first and do not touch in-memory state/history if storage fails.
-  function applyRemoteSchedule(edits) {
+  function applyRemoteSchedule(edits, options = {}) {
     const reject = reason => ({state:'rejected',reason});
     if (!Array.isArray(edits) || edits.length > 75) return reject('invalid');
     if (externalChange || dirty || loaded.error || presetsError) return reject('conflict');
@@ -323,7 +323,7 @@
       addresses.add(address);
       const oldId = state.weeks[week]?.[personId]?.[day] || '';
       const oldLabel = shiftById(oldId)?.label ?? null;
-      if (oldLabel !== expected) return reject('conflict');
+      if (options.retry === true && oldLabel === wanted) continue; // Only a recorded in-flight command may bypass an already-achieved expectation.
       let wantedId = '';
       if (wanted !== null) {
         const times = intervalFromLabel(wanted);
@@ -345,7 +345,8 @@
           }
         }
       }
-      if (wantedId === oldId) continue;
+      if (wantedId === oldId && (oldLabel === expected || options.retry === true)) continue;
+      if (oldLabel !== expected) return reject('conflict');
       const peopleInWeek = next.weeks[week] ||= {};
       (peopleInWeek[personId] ||= Array(7).fill(''))[day] = wantedId;
       changed++;

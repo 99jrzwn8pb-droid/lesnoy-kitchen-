@@ -12,7 +12,8 @@
     "test:timesheet": "node --test tests/timesheet*.test.cjs",
     "test:browser": "python tests/browser-monthly.py",
     "test:menu": "python tests/browser_menu_layout.py",
-    "test:compact-menu": "python tests/browser_compact_menu.py"
+    "test:compact-menu": "python tests/browser_compact_menu.py",
+    "test:audit": "python tests/browser_audit.py"
   },
   "devDependencies": {
     "@napi-rs/canvas": "1.0.13",

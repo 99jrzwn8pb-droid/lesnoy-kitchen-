@@ -151,3 +151,9 @@ test('Excel formulas include newly filled day cells and still exclude exported d
  assert.equal(imported.book.days[p.id]['2026-11-02'].confirmed,false);
  assert.equal(imported.book.overrides[p.id]?.['2026-11'],undefined);
 });
+
+test('audit: replacing an Excel month removes stale weekly provenance only in that month',async()=>{
+ const b=fixture();b.scheduleSources.fraction={'2026-11-01':{week:'2026-10-26',employee:'weekly'},'2026-12-01':{week:'2026-11-30',employee:'weekly'}};
+ const result=await IO.importExcel(await bytes(await IO.exportExcel(b,schedule,'2026-11')),'2026-11.xlsx',b,schedule);
+ assert.equal(result.book.scheduleSources.fraction['2026-11-01'],undefined);assert.deepEqual(result.book.scheduleSources.fraction['2026-12-01'],b.scheduleSources.fraction['2026-12-01']);assert.deepEqual(result.book.days.fraction,b.days.fraction);assert.deepEqual(b.scheduleSources.fraction['2026-11-01'],{week:'2026-10-26',employee:'weekly'});
+});
