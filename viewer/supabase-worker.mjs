@@ -19,7 +19,7 @@ function approved(user,env){
 function auth(fetcher,env,path,extra={}){
   return fetcher(env.AUTH_SUPABASE_URL+'/auth/v1/'+path,{method:extra.method||'GET',headers:{
     'apikey':env.AUTH_PUBLISHABLE_KEY,'Accept':'application/json',...extra.headers
-  },body:extra.body,redirect:'error',cache:'no-store',signal:AbortSignal.timeout(7000)});
+  },body:extra.body,redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(7000)});
 }
 async function status(req,env,fetcher){
   if(!configured(env))return false;

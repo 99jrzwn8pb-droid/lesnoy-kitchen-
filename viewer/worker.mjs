@@ -18,7 +18,7 @@ const readPart=s=>JSON.parse(new TextDecoder().decode(decode(s)));
 let cached=null;
 async function keys(team,fetcher,now){
   if(cached?.team===team&&cached.expires>now)return cached.keys;
-  const r=await fetcher(team+'/cdn-cgi/access/certs',{redirect:'error',signal:AbortSignal.timeout(6000)});
+  const r=await fetcher(team+'/cdn-cgi/access/certs',{redirect:'manual',signal:AbortSignal.timeout(6000)});
   if(!r.ok)throw Error('Unavailable');
   const jwks=(await r.json()).keys;
   if(!Array.isArray(jwks)||jwks.length>20)throw Error('Unavailable');
@@ -45,7 +45,7 @@ export async function allowed(req,env,fetcher=fetch,now=Math.floor(Date.now()/10
 }
 const gh=(fetcher,url,token,headers={})=>fetcher(url,{headers:{
   'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','User-Agent':'Lesnoy-Private-Viewer',...headers
-},redirect:'error',cache:'no-store',signal:AbortSignal.timeout(6000)});
+},redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(6000)});
 const tagFormat=/^(?:W\/)?"[a-zA-Z0-9-]{1,128}"$/;
 export async function router(req,env,{fetcher=fetch,authorize=allowed}={}){
   if(req.method!=='GET')return reply(405,null,{Allow:'GET'});

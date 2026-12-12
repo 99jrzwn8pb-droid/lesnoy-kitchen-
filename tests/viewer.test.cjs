@@ -46,7 +46,7 @@ test('reader API refuses access without login, all writes and unsafe repositorie
   assert.equal(got.status,503);
   const encrypted=await box.seal(box.generate(),'{"sample":true}');
   const ok=await router(request(),env,{authorize,fetcher:async(url,init)=>{
-    assert(!init.method||init.method==='GET');assert.equal(init.headers.Authorization,'Bearer service-fixture');
+    assert(!init.method||init.method==='GET');assert.equal(init.redirect,'manual');assert.equal(init.headers.Authorization,'Bearer service-fixture');
     if(url===real)return Response.json(metadata);
     assert.equal(url,real+'/contents/'+box.file+'?ref=main');
     return Response.json(encrypted,{headers:{ETag:'"fixture"'}});
@@ -81,12 +81,17 @@ test('Supabase login is same-origin, pins user ID, and stores only an HttpOnly t
   const u='https://reader.example';
   const form=(origin=u,email=env.VIEWER_EMAIL)=>new Request(u+'/api/login',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({email,password:'fixture-only-long-enough'})});
   const fetcher=async(path,init)=>{
-    assert(path.startsWith(env.AUTH_SUPABASE_URL+'/auth/v1/'));assert.equal(init.headers.apikey,env.AUTH_PUBLISHABLE_KEY);
+    assert(path.startsWith(env.AUTH_SUPABASE_URL+'/auth/v1/'));assert.equal(init.redirect,'manual');assert.equal(init.headers.apikey,env.AUTH_PUBLISHABLE_KEY);
     if(path.endsWith('/user'))return Response.json(user);
     return Response.json({user,access_token:'header.payload.signature',expires_in:3600,refresh_token:'no-exposure'});
   };
   assert.equal((await supabaseRouter(form('https://elsewhere.test'),env,fetcher)).status,403);
   assert.equal((await supabaseRouter(form(u,'other@example.test'),env,fetcher)).status,401);
+  const redirect=await supabaseRouter(form(),env,async(url,init)=>{
+    assert(url.startsWith(env.AUTH_SUPABASE_URL));assert.equal(init.redirect,'manual');
+    return Response.redirect('https://unrelated.example.test',302);
+  });
+  assert.equal(redirect.status,401);assert.equal(redirect.headers.get('location'),null);
   assert.equal((await supabaseRouter(form(),{...env,VIEWER_ID:'00000000-0000-0000-0000-000000000002'},fetcher)).status,401);
   const a=await supabaseRouter(form(),env,fetcher);
   assert.equal(a.status,204);assert.equal(await a.text(),'');assert.match(a.headers.get('set-cookie'),/HttpOnly; Secure; SameSite=Strict$/);
