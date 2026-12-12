@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<title>ЛЕСНОЙ · Закрытый просмотр</title><link rel="stylesheet" href="/reader.css">
+<script src="/core.js" defer></script><script src="/timesheet-core.js" defer></script>
+<script src="/viewer-crypto.js" defer></script><script src="/reader.js" defer></script>
+</head><body><main>
+<header><div class="eyebrow">ЛЕСНОЙ</div><h1>График и табель</h1><p>Закрытый доступ · Только просмотр</p></header>
+<form hidden id="unlock"><label>Код просмотра <input type="password" id="code" autocomplete="off" required minlength="43" maxlength="43"></label><label class="remember"><input type="checkbox" id="remember" checked> Запомнить на этом телефоне</label><button>Открыть</button></form>
+<p id="status" role="status" aria-live="polite">Проверяю доступ…</p>
+<section id="view" hidden>
+<nav aria-label="Разделы"><button type="button" id="shift" aria-pressed="true">График</button><button type="button" id="sheet" aria-pressed="false">Табель</button><button type="button" id="lock">Закрыть просмотр</button></nav>
+<label id="date-label">Неделя <input type="date" id="week"></label><label id="month-label" hidden>Месяц <input type="month" id="month"></label>
+<div class="table-wrap" tabindex="0" aria-label="Таблица смен"><table id="table"></table></div>
+<section id="details" aria-label="Примечания и доплаты"></section>
+</section>
+</main></body></html>
